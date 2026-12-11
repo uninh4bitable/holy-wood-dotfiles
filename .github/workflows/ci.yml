@@ -44,7 +44,11 @@ jobs:
     name: Install in a clean Arch container
     runs-on: ubuntu-latest
     needs: checks
-    container: archlinux:base
+    container:
+      image: archlinux:base
+      # The gamemode group's PAM limit (nice -10) raises RLIMIT_NICE, which needs CAP_SYS_RESOURCE;
+      # Docker drops it, so `su` could not open a session once the installer added the group.
+      options: --cap-add=SYS_RESOURCE
     timeout-minutes: 90
     steps:
       - name: Minimal Arch, as in the README
