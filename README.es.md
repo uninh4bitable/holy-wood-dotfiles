@@ -81,6 +81,10 @@ Por el momento los dotfiles solo se han probado en estos dos equipos:
 | Portátil | Intel Core i5 de 12.ª generación | NVIDIA GeForce GTX 1650 Mobile | 24 GB DDR4 | 1920×1080 a 144 Hz |
 | PC de escritorio | Intel Core i7-12700K | NVIDIA GeForce RTX 4080 | 32 GB DDR5 | 2560×1440 a 240 Hz |
 
+Los dos equipos usan NVIDIA. Es posible que Holy Wood funcione mejor en una PC completamente AMD
+(CPU AMD y GPU Radeon), porque Hyprland y Wayland suelen ir más fluidos con los controladores
+libres de Mesa, pero todavía no se ha probado.
+
 El resto del hardware solo está cubierto por las pruebas simuladas del instalador. Si lo usas en
 otro equipo, un informe (funcione o no) ayuda: ver [CONTRIBUTING.md](CONTRIBUTING.md).
 
