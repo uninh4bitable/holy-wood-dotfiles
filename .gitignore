@@ -1,0 +1,25 @@
+# Build output
+/native/target/
+/packaging/arch/src/
+/packaging/arch/pkg/
+/packaging/arch/*.pkg.tar.*
+/packaging/arch/*.log
+# Host-only overlays and scratch (never published)
+/local/
+*.local.lua
+# Editor and runtime droppings
+__pycache__/
+*.py[co]
+*.qmlc
+*.jsc
+.qmlls.ini
+*~
+*.swp
+*.orig
+*.rej
+.holy-wood-tmp.*
+# Secrets, wherever they appear
+.env
+.env.*
+*.pem
+*.key
