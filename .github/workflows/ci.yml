@@ -20,7 +20,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed git shellcheck lua jq python rust qt6-declarative \
             qt6-shadertools desktop-file-utils gitleaks hyprland quickshell namcap
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Build user
@@ -52,7 +52,7 @@ jobs:
           pacman -Syu --noconfirm --needed git base-devel sudo
           useradd -m -G wheel tester
           echo 'tester ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/tester
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Clone as a user would
         run: |
           cp -a "$GITHUB_WORKSPACE" /home/tester/HolyWood

@@ -201,7 +201,9 @@ if ((!FAST)); then
     else fail rust "cargo checks"; grep -E '^(error|warning)|FAILED|panicked|Diff in' <<< "$out" | head -10 | sed 's/^/  /'; fi
   else skip rust "cargo not installed"; fi
 
-  if command -v systemd-analyze > /dev/null; then
+  if ! command -v systemd-analyze > /dev/null; then skip systemd "systemd-analyze not installed"
+  elif [[ ! -S "${XDG_RUNTIME_DIR:-/nonexistent}/bus" ]]; then skip systemd "no user manager here (container): units not verified"
+  else
     if out=$(systemd-analyze --user verify system/systemd/user/*.service 2>&1 | grep -vE 'is not executable|No such file|Failed to prepare filename'); [[ -z "$out" ]]; then pass systemd "units verify"
     else warn systemd "$(head -3 <<< "$out" | tr '\n' ' ')"; fi
   fi
@@ -215,21 +217,23 @@ fi
 
 if ((ONLINE)); then
   bad=0
-  while IFS=$'\t' read -r p src _; do
-    case "$src" in
-      repo) pacman -Si -- "$p" > /dev/null 2>&1 || { echo "  not in the sync databases: $p"; bad=$((bad + 1)); } ;;
-    esac
-  done < <(grep -vE '^(#|$)' packages/packages.tsv)
-  aur=$(awk -F'\t' '!/^#/ && $2=="aur" {printf "&arg[]=%s", $1}' packages/packages.tsv)
-  json=$(curl -fsS --max-time 20 "https://aur.archlinux.org/rpc/v5/info?${aur#&}") || { echo "  AUR unreachable"; bad=$((bad + 1)); }
-  for p in $(awk -F'\t' '!/^#/ && $2=="aur" {print $1}' packages/packages.tsv) nvidia-580xx-dkms nvidia-580xx-utils lib32-nvidia-580xx-utils paru; do
-    [[ -z "${json:-}" ]] && break
-    jq -e --arg n "$p" '.results[] | select(.Name==$n and .Maintainer != null)' <<< "$json" > /dev/null 2>&1 && continue
-    # The driver and helper names are not in packages.tsv: ask for them separately.
-    jq -e --arg n "$p" '.results[] | select(.Name==$n and .Maintainer != null)' <<< "$(curl -fsS --max-time 20 "https://aur.archlinux.org/rpc/v5/info?arg[]=$p")" > /dev/null 2>&1 ||
+  # Every name the installer can ask for: packages.tsv plus the driver plans (system/lib/drivers.sh).
+  drv() { grep -oE "_drv_emit (pkg|ucode) [a-z0-9][a-z0-9.+_-]* $1" system/lib/drivers.sh | awk '{print $3}'; }
+  repo_names=$( { awk -F'\t' '!/^#/ && $2=="repo" {print $1}' packages/packages.tsv; drv repo; printf '%s\n' linux-headers linux-lts-headers linux-zen-headers; } | sort -u)
+  aur_names=$( { awk -F'\t' '!/^#/ && $2=="aur" {print $1}' packages/packages.tsv; drv aur; echo paru; } | sort -u)
+  for p in $repo_names; do
+    pacman -Si -- "$p" > /dev/null 2>&1 && continue
+    # A repository this machine does not enable (e.g. [multilib] in CI): ask archlinux.org.
+    if curl -fsS --max-time 20 "https://archlinux.org/packages/search/json/?name=$p" | jq -e '.results | length > 0' > /dev/null 2>&1; then
+      echo "  $p: not in the local sync databases, found on archlinux.org"
+    else echo "  not in the official repositories: $p"; bad=$((bad + 1)); fi
+  done
+  for p in $aur_names; do
+    json=$(curl -fsS --max-time 20 "https://aur.archlinux.org/rpc/v5/info?arg[]=$p") || { echo "  AUR unreachable"; bad=$((bad + 1)); break; }
+    jq -e --arg n "$p" '.results[] | select(.Name==$n and .Maintainer != null)' <<< "$json" > /dev/null 2>&1 ||
       { echo "  AUR: $p missing or orphaned"; bad=$((bad + 1)); }
   done
-  ((bad)) && fail online "$bad package name(s)" || pass online "every package exists (official repositories and AUR, maintained)"
+  ((bad)) && fail online "$bad package name(s)" || pass online "$(wc -w <<< "$repo_names") official and $(wc -w <<< "$aur_names") AUR names exist (AUR: maintained)"
 fi
 
 echo "---"
