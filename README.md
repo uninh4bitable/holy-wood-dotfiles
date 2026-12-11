@@ -7,8 +7,9 @@ Rust, and colours taken from your wallpaper. One installer sets it up on a fresh
 picks the right graphics driver for your hardware, and adds a **Holy Wood** session to your
 login screen. Your existing Hyprland setup, if you have one, keeps working beside it.
 
-> **Status:** 1.0.0, first public release. The shell and its configuration are the author's
-> daily desktop; the installer's decisions are tested on 24 simulated machines, and a complete
+> **Status:** 1.0.0, first public release. So far Holy Wood has only been tested on two machines
+> (see [Tested hardware](#tested-hardware)); the installer's decisions are also tested on 24
+> simulated machines, and a complete
 > install on a clean machine has not been verified yet. [Testing](docs/TESTING.md) lists what is
 > verified and what is not.
 
@@ -109,6 +110,18 @@ Every installed kernel is checked, not only the running one: kernels without hea
 outside pacman are reported. A working NVIDIA driver (from any package) is never replaced.
 Nothing touches your bootloader, kernel parameters or Secure Boot; rebuilding the initramfs
 for microcode is offered, never forced. See [Hardware](docs/HARDWARE.md).
+
+### Tested hardware
+
+For now the dotfiles have only been tested on these two machines:
+
+| Machine | CPU | GPU | RAM | Display |
+| --- | --- | --- | --- | --- |
+| Laptop | Intel Core i5, 12th generation | NVIDIA GeForce GTX 1650 Mobile | 24 GB DDR4 | 1920×1080 @ 144 Hz |
+| Desktop | Intel Core i7-12700K | NVIDIA GeForce RTX 4080 | 32 GB DDR5 | 2560×1440 @ 240 Hz |
+
+Everything else in the table above is covered only by the installer's simulated tests. If you run
+Holy Wood on other hardware, a report (working or not) helps: see [Contributing](CONTRIBUTING.md).
 
 ## Starting Holy Wood
 

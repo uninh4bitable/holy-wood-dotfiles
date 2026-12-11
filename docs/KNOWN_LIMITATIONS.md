@@ -3,6 +3,9 @@
 - **Platform**: Arch Linux on x86_64. Arch-based distributions with their own repositories
   (Manjaro, EndeavourOS's extras, CachyOS's optimised repos...) are not supported; the installer
   warns on derivatives and refuses anything else.
+- **Tested on two machines only**: a laptop with a GTX 1650 Mobile and a desktop with an RTX 4080,
+  both NVIDIA with Intel CPUs (README, *Tested hardware*). AMD and Intel graphics, other NVIDIA
+  generations and virtual machines are covered by simulated tests only.
 - **Not verified end to end on a clean machine yet**: the installer's decisions are tested on 24
   simulated machines and the shell is used daily, but a full `./install.sh` run on a fresh Arch
   install (real or virtual) has not been recorded for 1.0.0. See [Testing](TESTING.md).

@@ -27,7 +27,7 @@ against fixtures or mock commands), or **unverified**.
 | Deploy engine | temporary homes: create, update, keep edits, conflicts, symlink escape, rollback | 23 checks pass | simulated |
 | Installer flows | mock `pacman`, `sudo`, `makepkg`, `git`, `systemctl`... on a fake root: dry run changes nothing, full run, idempotent second run, failure then `--resume`, keep/integrate/replace, flags, refusals (non-Arch, pacman lock, unknown option, upstream package present, orphaned or missing AUR package), another display manager kept, update and rollback, uninstall and purge | 82 checks pass | simulated |
 | Detection on the author's machine | `./install.sh --hw-report` | correct, no identifiers in the report | real |
-| Daily use of the shell and session | the author's desktop | in use | real |
+| Daily use of the shell and session | two machines: a laptop (Intel Core i5 12th gen, GTX 1650 Mobile, 24 GB DDR4, 1920×1080 @ 144 Hz) and a desktop (Core i7-12700K, RTX 4080, 32 GB DDR5, 2560×1440 @ 240 Hz) | in use | real |
 | Full install in a clean Arch container | CI job `install` (no systemd, no GPU, no display manager) | runs on every push; see the Actions tab | real, partial |
 | Full install on a clean physical or virtual machine, then login from SDDM and TTY | — | not done yet | **unverified** |
 | NVIDIA driver installation on real cards, hybrids, legacy 580xx | — | plans tested only on fixtures | **unverified** |

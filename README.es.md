@@ -8,8 +8,9 @@ Arch recién instalado, elige el controlador gráfico adecuado para tu hardware 
 **Holy Wood** a la pantalla de inicio. Si ya usas Hyprland, tu configuración sigue funcionando
 aparte.
 
-> **Estado:** 1.0.0, primera versión pública. La shell y su configuración son el escritorio diario
-> del autor; las decisiones del instalador se prueban en 24 máquinas simuladas, y todavía no se ha
+> **Estado:** 1.0.0, primera versión pública. Por el momento Holy Wood solo se ha probado en dos
+> equipos (ver [Hardware probado](#hardware-probado)); las decisiones del instalador también se
+> prueban en 24 máquinas simuladas, y todavía no se ha
 > verificado una instalación completa en una máquina limpia. Detalles en
 > [Testing](docs/TESTING.md) (en inglés).
 
@@ -70,6 +71,18 @@ la rama heredada 580xx del AUR para Maxwell–Volta; nouveau para Kepler y anter
 en híbridos; microcódigo de la CPU. Un controlador NVIDIA que ya funciona no se toca, y nunca se
 modifican el gestor de arranque, los parámetros del kernel ni Secure Boot.
 Más: [Hardware](docs/HARDWARE.md).
+
+### Hardware probado
+
+Por el momento los dotfiles solo se han probado en estos dos equipos:
+
+| Equipo | CPU | GPU | RAM | Pantalla |
+| --- | --- | --- | --- | --- |
+| Portátil | Intel Core i5 de 12.ª generación | NVIDIA GeForce GTX 1650 Mobile | 24 GB DDR4 | 1920×1080 a 144 Hz |
+| PC de escritorio | Intel Core i7-12700K | NVIDIA GeForce RTX 4080 | 32 GB DDR5 | 2560×1440 a 240 Hz |
+
+El resto del hardware solo está cubierto por las pruebas simuladas del instalador. Si lo usas en
+otro equipo, un informe (funcione o no) ayuda: ver [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Iniciar Holy Wood
 

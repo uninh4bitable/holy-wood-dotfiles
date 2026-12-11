@@ -5,6 +5,7 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 ## Unreleased
 
 - Showcase video in the README (`docs/media/`), recorded with the shell's screen recorder.
+- README: the two machines Holy Wood has been tested on so far.
 - CI: the clean-container install job can open user sessions after the installer adds the
   gamemode group.
 
