@@ -1,0 +1,118 @@
+# Holy Wood packages. TAB-separated: package  source  group  reason
+#
+# source  repo      official Arch repositories (pacman)
+#         aur       Arch User Repository, built with paru after a provenance check
+#         upstream  built by the installer from Mugen Shell at the commit pinned in upstream.env
+#         local     built by the installer from this checkout (packaging/arch/PKGBUILD)
+# group   core          always installed (the desktop itself)
+#         apps          Zen Browser, Legcord, Heroic (full profile; optional in custom)
+#         terminal      kitty, zsh and the shell's prompt/tools (full profile)
+#         files         Thunar and its plugins (full profile)
+#         gaming        GameMode and 32-bit graphics (full profile; needs [multilib])
+#         input-method  fcitx5 (custom only)
+#         sddm          the display manager (unless --no-sddm)
+# Graphics drivers and microcode are not listed: system/lib/drivers.sh plans them per machine.
+# Names verified against the official sync databases and the AUR RPC on 2026-12-11.
+#
+# --- build tools (needed before anything is built)
+base-devel	repo	core	makepkg
+git	repo	core	clones (paru, upstream Mugen Shell)
+rust	repo	core	builds paru and mugen-display (cargo)
+go	repo	core	builds upstream mugen-ai
+cmake	repo	core	builds upstream mugen-audio
+ninja	repo	core	builds upstream mugen-audio
+pkgconf	repo	core	builds upstream mugen-audio
+qt6-base	repo	core	builds upstream mugen-audio
+# --- compositor, shell runtime and session services
+hyprland	repo	core	compositor (Lua config needs >= 0.56)
+quickshell	repo	core	QML shell runtime
+qt6-declarative	repo	core	QtQuick
+qt6-5compat	repo	core	Qt5Compat.GraphicalEffects imports
+qt6-imageformats	repo	core	WebP album art and notification images
+hypridle	repo	core	idle, lock, suspend
+hyprpolkitagent	repo	core	polkit authentication agent
+xdg-desktop-portal-hyprland	repo	core	screen sharing portal
+xdg-desktop-portal-gtk	repo	core	file chooser portal
+polkit	repo	core	privilege prompts
+pipewire	repo	core	audio and screen capture
+pipewire-pulse	repo	core	PulseAudio compatibility (pactl)
+wireplumber	repo	core	PipeWire session manager
+libpulse	repo	core	pactl
+pavucontrol	repo	core	audio mixer
+networkmanager	repo	core	Wi-Fi panel (nmcli)
+bluez	repo	core	Bluetooth
+bluez-utils	repo	core	Bluetooth panel (bluetoothctl)
+power-profiles-daemon	repo	core	Battery/Power Profiles panel
+upower	repo	core	battery state
+brightnessctl	repo	core	backlight
+xdg-user-dirs	repo	core	Pictures/Videos folders for screenshots and recordings
+xdg-utils	repo	core	xdg-open
+awww	repo	core	image wallpapers
+mpvpaper	aur	core	video wallpapers
+matugen	repo	core	palette from the wallpaper (dynamic theming)
+playerctl	repo	core	media controls
+wl-clipboard	repo	core	clipboard
+cliphist	repo	core	clipboard history
+libnotify	repo	core	notify-send
+grim	repo	core	screenshots
+slurp	repo	core	region selection
+gpu-screen-recorder	repo	core	hardware-encoded screen recorder
+ffmpeg	repo	core	thumbnails, recording trims
+imv	repo	core	image viewer
+cava	repo	core	audio spectrum
+libcava	aur	core	library behind the bar's spectrum (mugen-audio)
+jq	repo	core	JSON in scripts
+curl	repo	core	weather
+socat	repo	core	Hyprland socket in scripts
+glib2	repo	core	gsettings, gdbus, gio
+dconf	repo	core	gsettings backend
+gsettings-desktop-schemas	repo	core	GTK settings
+gnome-themes-extra	repo	core	Adwaita-dark
+adwaita-icon-theme	repo	core	base of the shell's recoloured folder icons
+gtk3	repo	core	GTK apps theming
+python	repo	core	shell helper scripts
+python-gobject	repo	core	shell helper scripts
+ttf-mplus-git	aur	core	M PLUS 2, the shell's UI font
+ttf-jetbrains-mono-nerd	repo	core	icon glyphs
+noto-fonts	repo	core	general text coverage
+noto-fonts-emoji	repo	core	emoji
+noto-fonts-cjk	repo	core	Japanese labels in upstream window rules and apps
+mugen-ai	upstream	core	Mugen Shell AI/calendar backend
+mugen-audio	upstream	core	QML module Mugen.Audio (libcava spectrum)
+holy-wood	local	core	this desktop: session, shell, configs, mugen-display
+# --- terminal and shell
+kitty	repo	terminal	terminal (SUPER+RETURN)
+ttf-googlesanscode-nerd	repo	terminal	font of the kitty config
+zsh	repo	terminal	login shell
+oh-my-zsh	git	terminal	cloned to ~/.oh-my-zsh from github.com/ohmyzsh/ohmyzsh (no curl|sh)
+starship	repo	terminal	prompt of the Mugen zsh setup
+fastfetch	repo	terminal	system info
+jp2a	repo	terminal	ASCII art next to fastfetch
+eza	repo	terminal	ls replacement
+bat	repo	terminal	cat replacement
+fzf	repo	terminal	fuzzy history
+ugrep	repo	terminal	grep replacement
+zsh-syntax-highlighting	repo	terminal	zsh plugin
+zsh-autosuggestions	repo	terminal	zsh plugin
+zsh-history-substring-search	repo	terminal	zsh plugin
+# --- files
+thunar	repo	files	file manager (SUPER+N), themed by the shell
+thunar-archive-plugin	repo	files	archive actions in Thunar
+file-roller	repo	files	archive manager behind the Thunar plugin
+tumbler	repo	files	thumbnails
+ffmpegthumbnailer	repo	files	video thumbnails
+gvfs	repo	files	trash and mounts
+# --- applications
+zen-browser-bin	aur	apps	browser (SUPER+B / SUPER+Q)
+legcord-bin	aur	apps	Discord client, SUPER+D scratchpad, autostarted
+heroic-games-launcher-bin	aur	apps	Epic, GOG and Amazon games
+# --- gaming (32-bit drivers come from the driver plan)
+gamemode	repo	gaming	gamemoded (performance governor via gamemoderun)
+lib32-gamemode	repo	gaming	GameMode for 32-bit games
+# --- input method
+fcitx5	repo	input-method	input method (started by the session when installed)
+fcitx5-qt	repo	input-method	input method in Qt apps and the launcher
+fcitx5-gtk	repo	input-method	input method in GTK apps
+fcitx5-configtool	repo	input-method	configuration
+# --- display manager
+sddm	repo	sddm	graphical login; lists the Holy Wood session

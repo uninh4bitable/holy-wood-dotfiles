@@ -1,0 +1,30 @@
+# Holy Wood user-level files, deployed by installer/deploy.sh. TAB-separated:
+#
+#   component  source  target  policy  options
+#
+# Everything system-wide (shell, Hyprland base config, session, units, mugen-display) ships in
+# the holy-wood package instead; this list covers only what lives in the user's home.
+#
+# source   path inside this checkout. target: @CONFIG @DATA @STATE @CACHE @HOME roots (XDG aware).
+# policy   managed    kept equal to the checkout; a file you edited is reported, never overwritten
+#                     (3-way check against the version last deployed)
+#          seed       copied only when missing; then it is yours
+# options  reload=<none|hyprland|quickshell|systemd-user>, private (never shown in diffs),
+#          exclude=<glob;glob> inside directories. "-" for none.
+#
+# component	source	target	policy	options
+kitty	defaults/kitty/kitty.conf	@CONFIG/kitty/kitty.conf	managed	reload=none
+kitty-include	defaults/kitty/kitty.conf	@CONFIG/kitty/holy-wood.conf	managed	reload=none
+cava	defaults/cava/config	@CONFIG/cava/config	managed	reload=none
+cava	defaults/cava/config_base	@CONFIG/cava/config_base	managed	reload=none
+cava	defaults/cava/shaders	@CONFIG/cava/shaders	managed	reload=none
+fastfetch	defaults/fastfetch/config.jsonc	@CONFIG/fastfetch/config.jsonc	managed	reload=none
+starship	defaults/starship.toml	@CONFIG/starship.toml	managed	reload=none
+gtk	defaults/gtk-3.0/settings.ini	@CONFIG/gtk-3.0/settings.ini	seed	reload=none
+gtk	defaults/gtk-4.0/settings.ini	@CONFIG/gtk-4.0/settings.ini	seed	reload=none
+gamemode	defaults/gamemode.ini	@CONFIG/gamemode.ini	managed	reload=none
+zsh	defaults/zshrc	@HOME/.zshrc	managed	reload=none
+shell-settings	defaults/mugen-shell/settings.json	@CONFIG/mugen-shell/settings.json	seed	private
+shell-settings	defaults/mugen-shell/display.json	@CONFIG/mugen-shell/display.json	seed	private
+hypr-user	system/hypr/user/user-overrides.lua	@CONFIG/holy-wood/hypr/configs/user-overrides.lua	seed	reload=hyprland
+hypr-user	system/hypr/user/keybind-overrides.lua	@CONFIG/holy-wood/hypr/configs/keybind-overrides.lua	seed	reload=hyprland
