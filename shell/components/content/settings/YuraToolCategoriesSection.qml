@@ -1,0 +1,320 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell.Io
+import "../../common" as Common
+import "../../../lib" as Theme
+
+Rectangle {
+    id: section
+
+    required property var theme
+    required property var modeManager
+
+    Theme.AiBackend { id: aiBackend }
+
+    width: parent ? parent.width : 420
+    height: section.isExpanded ? expandedHeight : 64
+    color: theme ? theme.surfaceInsetSubtle : Qt.rgba(0, 0, 0, 0.25)
+    radius: 20
+    border.width: 1
+    border.color: theme ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2) : Qt.rgba(0.65, 0.55, 0.85, 0.2)
+    clip: true
+
+    property bool isExpanded: false
+    property bool loaded: false
+    readonly property bool canSave: loaded && dirty && !saving
+    property bool saving: false
+    property bool dirty: false
+    property string statusText: ""
+
+    property var disabledSet: ({})
+    // Mutating a JS map in place doesn't notify QML, so bindings read dirtyTick to depend on it.
+    property int dirtyTick: 0
+
+    readonly property var categories: [
+        { id: "audio",        label: "Audio",         desc: "Volume, mic, mute" },
+        { id: "music",        label: "Music",         desc: "Play / pause / skip (MPRIS)" },
+        { id: "brightness",   label: "Brightness",    desc: "Display backlight" },
+        { id: "theme",        label: "Theme",         desc: "Dark / light switching" },
+        { id: "wallpaper",    label: "Wallpaper",     desc: "Switch / list wallpapers" },
+        { id: "notification", label: "Notifications", desc: "DnD, unread count, clear all" },
+        { id: "timer",        label: "Timer",         desc: "Countdown timer" },
+        { id: "calendar",     label: "Calendar",      desc: "Events: add / list / delete" },
+        { id: "panel",        label: "Panels",        desc: "Open / close mugen-shell panels" },
+        { id: "app",          label: "App launcher",  desc: "Launch apps (gated by allowlist)" },
+        { id: "memory",       label: "Memory",        desc: "Long-term memory (off hides saved facts too)" },
+        { id: "weather",      label: "Weather",       desc: "Current weather & forecast (Open-Meteo)" }
+    ]
+
+    readonly property int expandedHeight: 64 + contentColumn.implicitHeight + 16
+
+    function bump() {
+        if (modeManager && modeManager.isMode("settings")) modeManager.bump()
+    }
+
+    function isEnabled(catId) {
+        let _ = section.dirtyTick
+        return !section.disabledSet[catId]
+    }
+
+    function setEnabled(catId, on) {
+        if (section.saving) return
+        let next = Object.assign({}, section.disabledSet)
+        if (on) delete next[catId]
+        else next[catId] = true
+        section.disabledSet = next
+        section.dirtyTick++
+        section.dirty = true
+    }
+
+    function summary() {
+        if (!loaded) return "loading…"
+        let off = 0
+        for (let i = 0; i < categories.length; i++) {
+            if (disabledSet[categories[i].id]) off++
+        }
+        let on = categories.length - off
+        return on + " / " + categories.length + " enabled" + (dirty ? " · unsaved" : "")
+    }
+
+    Behavior on height {
+        NumberAnimation { duration: Theme.Motion.standard; easing.type: Easing.OutCubic }
+    }
+
+    Process {
+        id: loadProcess
+        running: false
+        property string buf: ""
+        command: ["curl", ...aiBackend.transportArgs, "-fsS", "--max-time", "3", aiBackend.baseUrl + "/config"]
+        stdout: SplitParser { onRead: data => loadProcess.buf += data }
+        onRunningChanged: { if (running) buf = "" }
+        onExited: (exitCode) => {
+            if (exitCode !== 0) {
+                section.statusText = "load failed"
+                loadRetry.restart()
+                return
+            }
+            try {
+                let obj = JSON.parse(loadProcess.buf)
+                let arr = obj.config && obj.config.tools && obj.config.tools.disabled_categories
+                    ? obj.config.tools.disabled_categories
+                    : []
+                let m = {}
+                for (let i = 0; i < arr.length; i++) m[arr[i]] = true
+                section.disabledSet = m
+                section.dirtyTick++
+                section.dirty = false
+                section.loaded = true
+                section.statusText = ""
+            } catch (e) {
+                section.statusText = "parse failed"
+            }
+        }
+    }
+
+    AiConfigPut {
+        id: saveProcess
+        backend: aiBackend
+        onSavedOk: {
+            section.statusText = "saved, applying…"
+            restartProcess.running = true
+        }
+        onSaveFailed: {
+            section.saving = false
+            section.statusText = "save failed"
+        }
+    }
+
+    Process {
+        id: restartProcess
+        running: false
+        command: ["curl", ...aiBackend.transportArgs, "-fsS", "--max-time", "3",
+                  "-X", "POST", aiBackend.baseUrl + "/config/restart"]
+        onExited: (exitCode) => {
+            section.saving = false
+            section.dirty = false
+            section.statusText = exitCode === 0 ? "applied" : "applied (restart pending)"
+        }
+    }
+
+    // The server merges a partial body, so sending the whole document reverts other sections.
+    function savePayload() {
+        let list = []
+        for (let k in section.disabledSet) {
+            if (section.disabledSet[k]) list.push(k)
+        }
+        return JSON.stringify({ tools: { disabled_categories: list } })
+    }
+
+    // Saving before the config loaded would PUT an empty disabled list over the real one.
+    function save() {
+        if (!section.loaded || saveProcess.running) return
+        section.saving = true
+        section.statusText = "saving…"
+        saveProcess.payload = savePayload()
+        saveProcess.running = true
+    }
+
+    // Only the builtin ids are toggled: MCP server names are categories too and live in the same set.
+    function setAll(on) {
+        if (section.saving) return
+        let next = Object.assign({}, section.disabledSet)
+        for (let i = 0; i < categories.length; i++) {
+            if (on) delete next[categories[i].id]
+            else next[categories[i].id] = true
+        }
+        section.disabledSet = next
+        section.dirtyTick++
+        section.dirty = true
+    }
+
+    Component.onCompleted: loadProcess.running = true
+
+    // The usual failure is mugen-ai restarting after another section's save, so a retry lands within seconds.
+    Timer {
+        id: loadRetry
+        interval: 3000
+        onTriggered: if (!section.loaded) loadProcess.running = true
+    }
+
+    YuraSectionHeader {
+        id: header
+        theme: section.theme
+        title: "Tool categories"
+        summaryText: section.summary()
+        summaryItalic: !section.loaded
+        expanded: section.isExpanded
+        onToggleRequested: {
+            section.isExpanded = !section.isExpanded
+            section.bump()
+        }
+    }
+
+    ColumnLayout {
+        id: contentColumn
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: header.bottom
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        anchors.topMargin: 4
+        spacing: 8
+        visible: section.isExpanded
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Text {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: "Disabled categories disappear from Yura's tool list and are rejected if invoked."
+                color: section.theme ? section.theme.textSecondary : Qt.rgba(0.72, 0.72, 0.82, 0.60)
+                font.pixelSize: 10
+                font.family: "M PLUS 2"
+                opacity: 0.65
+                wrapMode: Text.WordWrap
+            }
+
+            Common.SubtleButton {
+                theme: section.theme
+                label: "All on"
+                buttonWidth: 56
+                buttonHeight: 24
+                fontSize: 10
+                onClicked: section.setAll(true)
+            }
+
+            Common.SubtleButton {
+                theme: section.theme
+                label: "All off"
+                buttonWidth: 56
+                buttonHeight: 24
+                fontSize: 10
+                onClicked: section.setAll(false)
+            }
+        }
+
+        Repeater {
+            model: section.categories
+
+            RowLayout {
+                id: categoryRow
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 8
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 1
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: categoryRow.modelData.label
+                        color: section.theme ? section.theme.textPrimary : Qt.rgba(0.92, 0.92, 0.96, 0.92)
+                        font.pixelSize: 11
+                        font.family: "M PLUS 2"
+                        font.weight: Font.Medium
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: categoryRow.modelData.desc
+                        color: section.theme ? section.theme.textSecondary : Qt.rgba(0.72, 0.72, 0.82, 0.60)
+                        font.pixelSize: 9
+                        font.family: "M PLUS 2"
+                        opacity: 0.6
+                        elide: Text.ElideRight
+                    }
+                }
+
+                YuraPill {
+                    id: pill
+                    theme: section.theme
+                    on: section.isEnabled(categoryRow.modelData.id)
+                    onClicked: section.setEnabled(categoryRow.modelData.id, !pill.on)
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            YuraStatusText {
+                theme: section.theme
+                text: section.statusText
+            }
+
+            Rectangle {
+                Layout.preferredWidth: 96
+                Layout.preferredHeight: 28
+                radius: 14
+                enabled: section.canSave
+                color: saveMouse.containsMouse ? Qt.rgba(0.45, 0.65, 0.90, 0.45) : Qt.rgba(0.45, 0.65, 0.90, 0.3)
+                opacity: section.canSave ? 1.0 : 0.5
+                Behavior on color { ColorAnimation { duration: Theme.Motion.fast } }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: section.saving ? "…" : "Save & Apply"
+                    color: section.theme ? section.theme.textPrimary : Qt.rgba(0.92, 0.92, 0.96, 0.90)
+                    font.pixelSize: 11
+                    font.family: "M PLUS 2"
+                    font.weight: Font.Medium
+                }
+
+                MouseArea {
+                    id: saveMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: section.canSave
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { section.save(); section.bump() }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,565 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import "../../common" as Common
+import "../../../lib" as Theme
+
+Rectangle {
+    id: section
+
+    required property var theme
+    required property var modeManager
+
+    Theme.AiBackend { id: aiBackend }
+
+    width: parent ? parent.width : 420
+    height: section.isExpanded ? expandedHeight : 64
+    color: theme ? theme.surfaceInsetSubtle : Qt.rgba(0, 0, 0, 0.25)
+    radius: 20
+    border.width: 1
+    border.color: theme ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2) : Qt.rgba(0.65, 0.55, 0.85, 0.2)
+    clip: true
+
+    property bool isExpanded: false
+    property bool loaded: false
+    property string statusText: ""
+
+    property string dbPath: ""
+    property int convCount: 0
+    property real dbSize: 0
+
+    property int retainDays: 0
+    property int savedRetainDays: 0
+    readonly property bool retainDirty: retainDays !== savedRetainDays
+    property bool saving: false
+
+    property bool confirmingClear: false
+
+    readonly property var retainPresets: [0, 7, 30, 90, 365]
+
+    readonly property int expandedHeight: 64 + contentColumn.implicitHeight + 16
+
+    function bump() {
+        if (modeManager && modeManager.isMode("settings")) modeManager.bump()
+    }
+
+    function fmtSize(bytes) {
+        if (bytes < 1024) return bytes + " B"
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB"
+        return (bytes / (1024 * 1024)).toFixed(1) + " MB"
+    }
+
+    function retainLabel(days) {
+        if (days === 0) return "Off"
+        if (days === 365) return "1 year"
+        return days + " days"
+    }
+
+    function summary() {
+        if (!loaded) return "loading…"
+        let s = convCount + (convCount === 1 ? " conversation" : " conversations")
+        if (retainDays > 0) s += " · auto-delete " + retainLabel(retainDays)
+        return s
+    }
+
+    // The server merges a partial body, so sending the whole document reverts other sections.
+    function savePayload() {
+        return JSON.stringify({ history: { retain_days: section.retainDays } })
+    }
+
+    function pickRetention(days) {
+        if (section.saving) return
+        section.retainDays = days
+    }
+
+    function applyRetention() {
+        if (saveProcess.running) return
+        section.saving = true
+        section.statusText = "saving…"
+        saveProcess.payload = savePayload()
+        saveProcess.running = true
+    }
+
+    function doExport() {
+        if (exportProcess.running) return
+        let ts = Qt.formatDateTime(new Date(), "yyyyMMdd-hhmmss")
+        exportProcess.outPath = Quickshell.env("HOME") + "/mugen-ai-conversations-" + ts + ".json"
+        section.statusText = "exporting…"
+        exportProcess.running = true
+    }
+
+    function doClear() {
+        if (clearProcess.running) return
+        section.confirmingClear = false
+        section.statusText = "clearing…"
+        clearProcess.running = true
+    }
+
+    Behavior on height {
+        NumberAnimation { duration: Theme.Motion.standard; easing.type: Easing.OutCubic }
+    }
+
+    AiCall {
+        id: loadStatsProcess
+        backend: aiBackend
+        path: "/conversations/stats"
+        onExited: (exitCode) => {
+            if (exitCode !== 0) { section.statusText = "load failed"; loadRetry.restart(); return }
+            try {
+                let o = JSON.parse(loadStatsProcess.buf)
+                section.dbPath = o.path || ""
+                section.convCount = o.count || 0
+                section.dbSize = o.size_bytes || 0
+                section.loaded = true
+                if (section.statusText === "load failed") section.statusText = ""
+            } catch (e) {
+                section.statusText = "parse failed"
+            }
+        }
+    }
+
+    AiCall {
+        id: loadConfigProcess
+        backend: aiBackend
+        path: "/config"
+        onExited: (exitCode) => {
+            if (exitCode !== 0) { loadRetry.restart(); return }
+            try {
+                let cfg = (JSON.parse(loadConfigProcess.buf).config) || {}
+                let rd = (cfg.history && cfg.history.retain_days) || 0
+                let keepPick = section.retainDirty
+                section.savedRetainDays = rd
+                if (!keepPick) section.retainDays = rd
+            } catch (e) {
+                section.statusText = "parse failed"
+            }
+        }
+    }
+
+    // The retention prune only runs at mugen-ai startup, so applying retain_days needs a restart.
+    AiConfigPut {
+        id: saveProcess
+        backend: aiBackend
+        onSavedOk: {
+            section.statusText = "saved, restarting mugen-ai…"
+            restartProcess.running = true
+        }
+        onSaveFailed: {
+            section.saving = false
+            section.statusText = "save failed"
+        }
+    }
+
+    AiCall {
+        id: restartProcess
+        backend: aiBackend
+        path: "/config/restart"
+        method: "POST"
+        onExited: (exitCode) => {
+            section.saving = false
+            section.savedRetainDays = section.retainDays
+            section.statusText = exitCode === 0 ? "applied — reloading…" : "applied (restart pending)"
+            reloadTimer.start()
+        }
+    }
+
+    Timer {
+        id: loadRetry
+        interval: 3000
+        onTriggered: {
+            loadStatsProcess.running = true
+            loadConfigProcess.running = true
+        }
+    }
+
+    Timer {
+        id: reloadTimer
+        // Wait for mugen-ai to finish coming back up before re-reading stats.
+        interval: 4000
+        onTriggered: {
+            loadStatsProcess.running = true
+            loadConfigProcess.running = true
+        }
+    }
+
+    Process {
+        id: exportProcess
+        running: false
+        property string outPath: ""
+        command: ["sh", "-c", "umask 077; exec curl \"$@\"", "sh", ...aiBackend.transportArgs,
+                  "-fsS", "--max-time", "20", "--remove-on-error", "-o", outPath,
+                  aiBackend.baseUrl + "/conversations/export"]
+        onExited: (exitCode) => {
+            section.statusText = exitCode === 0
+                ? "exported to " + exportProcess.outPath
+                : "export failed"
+        }
+    }
+
+    AiCall {
+        id: clearProcess
+        backend: aiBackend
+        path: "/conversations"
+        method: "DELETE"
+        maxTime: "5"
+        onExited: (exitCode) => {
+            if (exitCode === 0 && clearProcess.buf.indexOf("cleared") >= 0) {
+                section.statusText = "all conversations cleared"
+                loadStatsProcess.running = true
+            } else {
+                section.statusText = "clear failed"
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        loadStatsProcess.running = true
+        loadConfigProcess.running = true
+    }
+
+    YuraSectionHeader {
+        id: header
+        theme: section.theme
+        title: "Conversation history"
+        summaryText: section.summary()
+        summaryItalic: !section.loaded
+        expanded: section.isExpanded
+        onToggleRequested: {
+            section.isExpanded = !section.isExpanded
+            section.bump()
+        }
+    }
+
+    ColumnLayout {
+        id: contentColumn
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: header.bottom
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        anchors.topMargin: 4
+        spacing: 8
+        visible: section.isExpanded
+
+        Text {
+            Layout.fillWidth: true
+            text: "Conversations are stored locally in SQLite. Export keeps a JSON backup; auto-delete prunes idle conversations on the next mugen-ai start."
+            color: section.theme ? section.theme.textSecondary : Qt.rgba(0.72, 0.72, 0.82, 0.60)
+            font.pixelSize: 10
+            font.family: "M PLUS 2"
+            opacity: 0.65
+            wrapMode: Text.WordWrap
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: statsCol.implicitHeight + 16
+            radius: 10
+            color: section.theme ? section.theme.surfaceInsetSubtle : Qt.rgba(0, 0, 0, 0.3)
+            border.width: 1
+            border.color: section.theme ? section.theme.surfaceBorder : Qt.rgba(1, 1, 1, 0.12)
+
+            ColumnLayout {
+                id: statsCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                anchors.topMargin: 8
+                spacing: 4
+
+                Repeater {
+                    model: [
+                        { k: "Conversations", v: section.loaded ? String(section.convCount) : "—" },
+                        { k: "Database size", v: section.loaded ? section.fmtSize(section.dbSize) : "—" }
+                    ]
+
+                    RowLayout {
+                        id: statRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Text {
+                            text: statRow.modelData.k
+                            color: section.theme ? section.theme.textSecondary : Qt.rgba(0.72, 0.72, 0.82, 0.70)
+                            font.pixelSize: 11
+                            font.family: "M PLUS 2"
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        Text {
+                            text: statRow.modelData.v
+                            color: section.theme ? section.theme.textPrimary : Qt.rgba(0.92, 0.92, 0.96, 0.95)
+                            font.pixelSize: 11
+                            font.family: "M PLUS 2"
+                            font.weight: Font.Medium
+                        }
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 2
+                    text: "Storage"
+                    color: section.theme ? section.theme.textSecondary : Qt.rgba(0.72, 0.72, 0.82, 0.70)
+                    font.pixelSize: 11
+                    font.family: "M PLUS 2"
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: section.dbPath || "—"
+                    color: section.theme ? section.theme.textFaint : Qt.rgba(0.62, 0.62, 0.72, 0.65)
+                    font.pixelSize: 10
+                    font.family: "M PLUS 2"
+                    wrapMode: Text.WrapAnywhere
+                }
+            }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            Layout.topMargin: 2
+            text: "Auto-delete conversations idle longer than"
+            color: section.theme ? section.theme.textSecondary : Qt.rgba(0.72, 0.72, 0.82, 0.85)
+            font.pixelSize: 11
+            font.family: "M PLUS 2"
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Repeater {
+                model: section.retainPresets
+
+                Rectangle {
+                    id: presetChip
+                    required property int modelData
+                    readonly property bool selected: section.retainDays === modelData
+
+                    width: chipLabel.implicitWidth + 22
+                    height: 26
+                    radius: 13
+                    color: presetChip.selected
+                        ? (section.theme ? Qt.rgba(section.theme.accent.r, section.theme.accent.g, section.theme.accent.b, 0.55) : Qt.rgba(0.65, 0.55, 0.85, 0.55))
+                        : (chipMouse.containsMouse ? Qt.rgba(0.55, 0.55, 0.65, 0.30) : Qt.rgba(0.55, 0.55, 0.65, 0.16))
+                    border.width: 1
+                    border.color: presetChip.selected
+                        ? (section.theme ? section.theme.accent : Qt.rgba(0.65, 0.55, 0.85, 0.95))
+                        : Qt.rgba(1, 1, 1, 0.10)
+                    Behavior on color { ColorAnimation { duration: Theme.Motion.micro } }
+
+                    Text {
+                        id: chipLabel
+                        anchors.centerIn: parent
+                        text: section.retainLabel(presetChip.modelData)
+                        color: section.theme ? section.theme.textPrimary : Qt.rgba(0.92, 0.92, 0.96, 0.92)
+                        font.pixelSize: 10
+                        font.family: "M PLUS 2"
+                        font.weight: presetChip.selected ? Font.Medium : Font.Normal
+                    }
+
+                    MouseArea {
+                        id: chipMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: { section.pickRetention(presetChip.modelData); section.bump() }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 30
+            visible: section.retainDirty || section.saving
+            radius: 10
+            enabled: section.retainDirty && !section.saving
+            opacity: enabled ? 1.0 : 0.6
+            color: applyMouse.containsMouse
+                ? Qt.rgba(0.45, 0.65, 0.90, 0.45)
+                : Qt.rgba(0.45, 0.65, 0.90, 0.3)
+            Behavior on color { ColorAnimation { duration: Theme.Motion.micro } }
+
+            Text {
+                anchors.centerIn: parent
+                text: section.saving ? "…" : "Apply — restarts mugen-ai"
+                color: section.theme ? section.theme.textPrimary : Qt.rgba(0.92, 0.92, 0.96, 0.90)
+                font.pixelSize: 11
+                font.family: "M PLUS 2"
+                font.weight: Font.Medium
+            }
+
+            MouseArea {
+                id: applyMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: section.retainDirty && !section.saving
+                cursorShape: Qt.PointingHandCursor
+                onClicked: { section.applyRetention(); section.bump() }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            spacing: 8
+            visible: !section.confirmingClear
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
+                radius: 10
+                color: exportMouse.containsMouse ? Qt.rgba(0.55, 0.55, 0.65, 0.32) : Qt.rgba(0.55, 0.55, 0.65, 0.20)
+                border.width: 1
+                border.color: section.theme ? section.theme.surfaceBorder : Qt.rgba(1, 1, 1, 0.12)
+                Behavior on color { ColorAnimation { duration: Theme.Motion.micro } }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "Export all"
+                    color: section.theme ? section.theme.textPrimary : Qt.rgba(0.92, 0.92, 0.96, 0.90)
+                    font.pixelSize: 11
+                    font.family: "M PLUS 2"
+                }
+
+                MouseArea {
+                    id: exportMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { section.doExport(); section.bump() }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
+                radius: 10
+                enabled: section.convCount > 0
+                opacity: enabled ? 1.0 : 0.5
+                color: clearMouse.containsMouse ? Qt.rgba(0.85, 0.42, 0.42, 0.30) : Qt.rgba(0.85, 0.42, 0.42, 0.16)
+                border.width: 1
+                border.color: Qt.rgba(0.88, 0.50, 0.50, 0.40)
+                Behavior on color { ColorAnimation { duration: Theme.Motion.micro } }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "Clear all"
+                    color: Qt.rgba(0.96, 0.79, 0.79, 0.95)
+                    font.pixelSize: 11
+                    font.family: "M PLUS 2"
+                }
+
+                MouseArea {
+                    id: clearMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: section.convCount > 0
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { section.confirmingClear = true; section.bump() }
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: confirmCol.implicitHeight + 16
+            visible: section.confirmingClear
+            radius: 10
+            color: Qt.rgba(0.85, 0.42, 0.42, 0.12)
+            border.width: 1
+            border.color: Qt.rgba(0.88, 0.50, 0.50, 0.45)
+
+            ColumnLayout {
+                id: confirmCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                anchors.topMargin: 8
+                spacing: 8
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "Delete all " + section.convCount + " conversation"
+                        + (section.convCount === 1 ? "" : "s") + "? This cannot be undone."
+                    color: section.theme ? section.theme.textPrimary : Qt.rgba(0.95, 0.93, 0.98, 0.95)
+                    font.pixelSize: 11
+                    font.family: "M PLUS 2"
+                    wrapMode: Text.WordWrap
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Item { Layout.fillWidth: true }
+
+                    Common.SubtleButton {
+                        theme: section.theme
+                        label: "Cancel"
+                        buttonWidth: 76
+                        onClicked: { section.confirmingClear = false; section.bump() }
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: 90
+                        Layout.preferredHeight: 28
+                        radius: 14
+                        color: deleteMouse.containsMouse ? Qt.rgba(0.85, 0.42, 0.42, 0.55) : Qt.rgba(0.85, 0.42, 0.42, 0.34)
+                        border.width: 1
+                        border.color: Qt.rgba(0.88, 0.50, 0.50, 0.60)
+                        Behavior on color { ColorAnimation { duration: Theme.Motion.micro } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Delete all"
+                            color: Qt.rgba(0.98, 0.88, 0.88, 0.98)
+                            font.pixelSize: 11
+                            font.family: "M PLUS 2"
+                            font.weight: Font.Medium
+                        }
+
+                        MouseArea {
+                            id: deleteMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: { section.doClear(); section.bump() }
+                        }
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: 2
+            spacing: 8
+
+            YuraStatusText {
+                theme: section.theme
+                text: section.statusText
+            }
+
+            Common.SubtleButton {
+                theme: section.theme
+                label: "Refresh"
+                buttonWidth: 72
+                onClicked: {
+                    loadStatsProcess.running = true
+                    loadConfigProcess.running = true
+                    section.bump()
+                }
+            }
+        }
+    }
+}

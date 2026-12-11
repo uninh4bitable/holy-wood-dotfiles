@@ -1,0 +1,771 @@
+#!/usr/bin/env python3
+"""Carry the shell's resolved theme into apps outside it.
+
+The shell (components/managers/AppThemeExport.qml) passes the colours it actually paints with, as
+one JSON argument: the bar face with its glass alpha, text, accent, chips and popup face. This
+writes three things from them:
+
+  * a GTK 3 theme, MugenShell, that is Adwaita plus overrides scoped to Thunar's window (`.thunar`)
+    and the shell's popup look for menus and tooltips;
+  * an icon theme, MugenShell, that inherits Adwaita and only recolours the folder icons to the
+    accent hue;
+  * ~/.config/hypr/hyprtoolkit.conf, which hyprland-share-picker (xdg-desktop-portal-hyprland)
+    reads every time it opens.
+
+GTK 3 never rereads a theme's files, but it reloads when the theme *name* changes, so every
+update flips between MugenShell and MugenShell-Refresh, a link to the same files. The GTK and
+icon theme settings are only taken over while they hold Adwaita or one of these names, so a
+theme the user picked themselves is left alone.
+"""
+
+import colorsys
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HOME = os.path.expanduser("~")
+DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
+CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+
+THEME = "MugenShell"
+THEME_ALT = "MugenShell-Refresh"
+OURS = {THEME, THEME_ALT}
+ADWAITA_GTK = {"", "Adwaita", "Adwaita-dark"}
+ADWAITA_ICONS = {"", "Adwaita"}
+ADWAITA_ICONS_ROOT = "/usr/share/icons/Adwaita/scalable"
+# Folder and home-style icons: the ones that carry Adwaita's blue in Thunar's views and sidebar.
+# Per Adwaita context: the icons that carry its blue in Thunar's views and sidebar.
+RECOLOUR = {
+    "places": re.compile(r"^(folder.*|user-(home|desktop|bookmarks)|network-workgroup)\.svg$"),
+    "devices": re.compile(r"^computer\.svg$"),
+}
+
+
+def rgba(c):
+    """'#RRGGBBAA' -> (r, g, b, a) in 0..1."""
+    c = c.lstrip("#")
+    if len(c) == 6:
+        c += "ff"
+    return tuple(int(c[i:i + 2], 16) / 255 for i in (0, 2, 4, 6))
+
+
+def css(c, alpha=None):
+    r, g, b, a = rgba(c)
+    if alpha is not None:
+        a = alpha
+    return "rgba(%d, %d, %d, %.3f)" % (round(r * 255), round(g * 255), round(b * 255), a)
+
+
+def hypr(c, alpha=None):
+    r, g, b, a = rgba(c)
+    if alpha is not None:
+        a = alpha
+    return "rgba(%02x%02x%02x%02x)" % tuple(round(v * 255) for v in (r, g, b, a))
+
+
+def luma(c):
+    r, g, b, _ = rgba(c)
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def atomic_write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with open(path) as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+    return True
+
+
+def gsettings(op, key, value=None):
+    args = ["gsettings", op, "org.gnome.desktop.interface", key] + ([value] if value is not None else [])
+    try:
+        out = subprocess.run(args, capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout.strip().strip("'") if out.returncode == 0 else None
+
+
+def ensure_alias(root, name, alias):
+    """alias -> name, so flipping the setting reloads the same files."""
+    link = os.path.join(root, alias)
+    if os.path.islink(link) and os.readlink(link) == name:
+        return
+    if os.path.lexists(link):
+        if os.path.isdir(link) and not os.path.islink(link):
+            shutil.rmtree(link)
+        else:
+            os.remove(link)
+    os.symlink(name, link)
+
+
+def flip(key, own_dir_root, defaults):
+    current = gsettings("get", key)
+    if current is None:
+        return "gsettings unavailable"
+    if current not in defaults and current not in OURS:
+        return "kept the user's %s %r" % (key, current)
+    nxt = THEME_ALT if current == THEME else THEME
+    gsettings("set", key, nxt)
+    return "%s -> %s" % (key, nxt)
+
+
+# ---------------------------------------------------------------- GTK 3
+
+def deep(c, lightness=0.27):
+    """The accent's own dark tone: crimson #dc143c gives a #80-ish blood red."""
+    r, g, b, _ = rgba(c)
+    h, _, s = colorsys.rgb_to_hls(r, g, b)
+    r2, g2, b2 = colorsys.hls_to_rgb(h, lightness, max(0.55, min(1.0, s)))
+    return "#%02x%02x%02xff" % (round(r2 * 255), round(g2 * 255), round(b2 * 255))
+
+
+def gtk_css(t):
+    dark = t["mode"] != "light"
+    base = "gtk-contained-dark.css" if dark else "gtk-contained.css"
+    face, text, text2, faint = t["face"], t["text"], t["textSecondary"], t["textFaint"]
+    accent, chip, chipB = t["accent"], t["chipBg"], t["chipBorder"]
+    act, actB = t["chipActiveBg"], t["chipActiveBorder"]
+    popup, ptext = t["popupFace"], t["popupText"]
+    font = t.get("font") or "M PLUS 2"
+    sel = deep(accent)
+    return f"""/* Generated by mugen-shell (scripts/apply-app-theme.py) from the shell's live palette.
+   Rewritten on every theme change: edit the generator, not this file. */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/{base}");
+
+/* Selection colours that widgets read straight from the theme (Thunar's icon view paints its
+   selection with these, not with :selected rules): the accent's deep tone instead of blue. */
+@define-color theme_selected_bg_color {css(sel)};
+@define-color theme_selected_fg_color {css(t["popupText"])};
+@define-color selected_bg_color {css(sel)};
+@define-color selected_fg_color {css(t["popupText"])};
+@define-color theme_unfocused_selected_bg_color {css(sel, 0.75)};
+@define-color theme_unfocused_selected_fg_color {css(t["popupText"])};
+
+/* ---- Thunar: the bar's glass face, the shell's chips and accent ---- */
+
+window.thunar,
+window.thunar.background {{
+  background-color: {css(face)};
+  color: {css(text)};
+  font-family: "{font}";
+}}
+
+window.thunar decoration {{
+  box-shadow: none;
+  border-radius: 0;
+}}
+
+window.thunar menubar,
+window.thunar toolbar,
+window.thunar .toolbar,
+window.thunar .inline-toolbar,
+window.thunar statusbar,
+window.thunar notebook,
+window.thunar notebook > header,
+window.thunar notebook > stack,
+window.thunar scrolledwindow,
+window.thunar viewport,
+window.thunar iconview,
+window.thunar .view,
+window.thunar treeview,
+window.thunar paned,
+window.thunar .sidebar,
+window.thunar .shortcuts-pane,
+window.thunar .standard-view,
+window.thunar frame > border,
+window.thunar .frame {{
+  background-color: transparent;
+  background-image: none;
+  border-color: {css(chipB)};
+  box-shadow: none;
+  color: {css(text)};
+}}
+
+window.thunar label,
+window.thunar image {{
+  color: inherit;
+}}
+
+window.thunar menubar {{
+  padding: 2px 6px;
+  border: none;
+}}
+
+window.thunar menubar > menuitem {{
+  border-radius: 10px;
+  padding: 4px 10px;
+  color: {css(text2)};
+}}
+
+window.thunar menubar > menuitem:hover {{
+  background-color: {css(chip)};
+  box-shadow: none;
+  color: {css(text)};
+}}
+
+window.thunar paned > separator {{
+  background-color: {css(chipB)};
+  background-image: none;
+  min-width: 1px;
+  min-height: 1px;
+}}
+
+window.thunar statusbar {{
+  border-top: 1px solid {css(chipB)};
+  color: {css(text2)};
+}}
+
+window.thunar button {{
+  background-color: transparent;
+  background-image: none;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  box-shadow: none;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+  color: {css(text)};
+}}
+
+window.thunar button:hover {{
+  background-color: {css(chip)};
+  border-color: {css(chipB)};
+}}
+
+window.thunar button:active,
+window.thunar button:checked {{
+  background-color: {css(act)};
+  border-color: {css(actB)};
+  color: {css(text)};
+}}
+
+window.thunar button:disabled,
+window.thunar button:disabled label,
+window.thunar button:disabled image {{
+  color: {css(faint)};
+  background-color: transparent;
+  border-color: transparent;
+}}
+
+window.thunar entry {{
+  background-color: {css(chip)};
+  background-image: none;
+  border: 1px solid {css(chipB)};
+  border-radius: 14px;
+  box-shadow: none;
+  color: {css(text)};
+  caret-color: {css(accent)};
+}}
+
+window.thunar entry:focus {{
+  border-color: {css(actB)};
+  box-shadow: inset 0 0 0 1px {css(actB)};
+}}
+
+window.thunar entry image {{
+  color: {css(text2)};
+}}
+
+window.thunar selection,
+window.thunar entry selection {{
+  background-color: {css(accent, 0.35)};
+  color: {css(text)};
+}}
+
+window.thunar .view:selected,
+window.thunar .view:selected:focus,
+window.thunar iconview:selected,
+window.thunar iconview:selected:focus,
+window.thunar treeview.view:selected,
+window.thunar treeview.view:selected:focus {{
+  background-color: {css(sel, 0.82)};
+  border-radius: 10px;
+  color: {css(text)};
+}}
+
+window.thunar treeview.view:hover {{
+  background-color: {css(chip)};
+}}
+
+window.thunar treeview.view header button {{
+  background-color: transparent;
+  border: none;
+  border-bottom: 1px solid {css(chipB)};
+  border-radius: 0;
+  color: {css(text2)};
+}}
+
+window.thunar .rubberband,
+window.thunar rubberband {{
+  background-color: {css(accent, 0.16)};
+  border: 1px solid {css(accent, 0.55)};
+  border-radius: 6px;
+}}
+
+window.thunar notebook > header tab {{
+  border-radius: 10px;
+  color: {css(text2)};
+}}
+
+window.thunar notebook > header tab:checked {{
+  background-color: {css(act)};
+  color: {css(text)};
+}}
+
+window.thunar scrollbar,
+window.thunar scrollbar trough {{
+  background-color: transparent;
+  border: none;
+}}
+
+window.thunar scrollbar slider {{
+  background-color: {css(text, 0.22)};
+  border: none;
+  border-radius: 999px;
+  min-width: 6px;
+  min-height: 6px;
+}}
+
+window.thunar scrollbar slider:hover {{
+  background-color: {css(text, 0.38)};
+}}
+
+window.thunar scrollbar slider:active {{
+  background-color: {css(accent, 0.7)};
+}}
+
+window.thunar *:link {{
+  color: {css(accent)};
+}}
+
+window.thunar spinner {{
+  color: {css(accent)};
+}}
+
+window.thunar dialog,
+dialog.thunar {{
+  background-color: {css(face)};
+}}
+
+/* ---- Menus and tooltips: the shell's popup face, in every GTK 3 app ---- */
+
+.csd.popup decoration {{
+  border-radius: 14px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}}
+
+menu,
+.menu,
+.context-menu {{
+  background-color: {css(popup)};
+  color: {css(ptext)};
+  border: 1px solid {css(chipB)};
+  border-radius: 14px;
+  padding: 6px;
+  font-family: "{font}";
+}}
+
+menu menuitem {{
+  border-radius: 8px;
+  padding: 5px 10px;
+  color: {css(ptext)};
+  text-shadow: none;
+}}
+
+menu menuitem:hover {{
+  background-color: {css(act)};
+  color: {css(ptext)};
+}}
+
+menu menuitem:disabled,
+menu menuitem:disabled label {{
+  color: {css(ptext, 0.42)};
+}}
+
+menu menuitem accelerator {{
+  color: {css(ptext, 0.55)};
+}}
+
+menu menuitem arrow,
+menu menuitem check,
+menu menuitem radio {{
+  color: {css(ptext)};
+}}
+
+menu menuitem check:checked,
+menu menuitem radio:checked {{
+  color: {css(accent)};
+}}
+
+menu separator {{
+  background-color: {css(chipB)};
+  margin: 4px 6px;
+}}
+
+tooltip,
+tooltip.background {{
+  background-color: {css(popup)};
+  color: {css(ptext)};
+  border: 1px solid {css(chipB)};
+  border-radius: 10px;
+}}
+
+tooltip * {{
+  color: {css(ptext)};
+}}
+"""
+
+
+THUNAR_START = "/* ---- Thunar: the bar's glass face, the shell's chips and accent ---- */"
+POPUP_START = "/* ---- Menus and tooltips: the shell's popup face, in every GTK 3 app ---- */"
+
+
+def also_dialogs(text):
+    """Every Thunar rule applies to GTK dialogs too (the file chooser that Legcord, browsers and
+    the portal open), so a dialog reads as the same glass window. GTK 3 names their node `dialog`."""
+    head, rest = text.split(THUNAR_START, 1)
+    block, tail = rest.split(POPUP_START, 1)
+    out = []
+    for chunk in re.split(r"(\{[^{}]*\})", block):
+        if chunk.startswith("{"):
+            out.append(chunk)
+            continue
+        sels = [x.strip() for x in chunk.split(",") if x.strip()]
+        lead = chunk[:len(chunk) - len(chunk.lstrip())]
+        extra = [x.replace("window.thunar", "dialog", 1) for x in sels
+                 if x.startswith("window.thunar") and not x.startswith("window.thunar dialog")]
+        out.append(lead + ",\n".join(sels + extra) + " " if sels else chunk)
+    return head + THUNAR_START + "".join(out) + POPUP_START + tail
+
+
+def dialog_extras(t):
+    sel = deep(t["accent"])
+    return f"""
+/* ---- File chooser and other dialogs: header, places and the default button ---- */
+
+dialog headerbar,
+dialog .titlebar {{
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  color: {css(t["text"])};
+}}
+
+dialog placessidebar,
+dialog placessidebar list,
+dialog placessidebar row {{
+  background-color: transparent;
+  color: {css(t["text"])};
+}}
+
+dialog placessidebar row:hover,
+dialog filechooser row:hover {{
+  background-color: {css(t["chipBg"])};
+}}
+
+dialog placessidebar row:selected,
+dialog filechooser row:selected {{
+  background-color: {css(sel, 0.82)};
+  color: {css(t["text"])};
+  border-radius: 10px;
+}}
+
+dialog filechooser,
+dialog filechooser stack,
+dialog filechooser paned,
+dialog filechooser .view,
+dialog filechooser treeview,
+dialog filechooser actionbar,
+dialog filechooser placesview,
+dialog filechooser placesview list {{
+  background-color: transparent;
+  border-color: {css(t["chipBorder"])};
+}}
+
+/* A list row is drawn cell by cell; rounding each cell would break the row into pills. */
+dialog treeview.view:selected,
+dialog treeview.view:selected:focus,
+window.thunar treeview.view:selected,
+window.thunar treeview.view:selected:focus {{
+  border-radius: 0;
+}}
+
+dialog button.suggested-action,
+dialog headerbar button.suggested-action {{
+  background-color: {css(t["accent"])};
+  border-color: {css(t["accent"])};
+  color: {"#1a0004" if luma(t["accent"]) > 0.55 else "#fff5f5"};
+}}
+
+dialog button.suggested-action:hover {{
+  background-color: {css(sel)};
+  border-color: {css(sel)};
+}}
+"""
+
+
+def write_gtk(t):
+    root = os.path.join(DATA, "themes")
+    d = os.path.join(root, THEME)
+    text = also_dialogs(gtk_css(t)) + dialog_extras(t)
+    changed = atomic_write(os.path.join(d, "gtk-3.0", "gtk.css"), text)
+    changed |= atomic_write(os.path.join(d, "index.theme"),
+                            "[Desktop Entry]\nType=X-GNOME-Metatheme\nName=%s\n"
+                            "Comment=Generated by mugen-shell from the live palette\n\n"
+                            "[X-GNOME-Metatheme]\nGtkTheme=%s\nIconTheme=%s\n" % (THEME, THEME, THEME))
+    ensure_alias(root, THEME, THEME_ALT)
+    return changed
+
+
+# ---------------------------------------------------------------- icons
+
+def recolour_hex(match, hue, sat):
+    h = match.group(1)
+    if len(h) == 3:
+        h = "".join(ch * 2 for ch in h)
+    r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    hh, ll, ss = colorsys.rgb_to_hls(r, g, b)
+    # Only Adwaita's blues move; greys, whites and outlines keep their value.
+    if ss < 0.2 or not (0.50 <= hh <= 0.70):
+        return match.group(0)
+    s2 = max(0.0, min(1.0, ss * sat))
+    # Adwaita's pale blues would turn pink; pull them down so the folder stays the accent's own depth.
+    l2 = 0.2 + (ll - 0.2) * 0.6 if ll > 0.2 else ll
+    r2, g2, b2 = colorsys.hls_to_rgb(hue, l2, s2)
+    return "#%02x%02x%02x" % (round(r2 * 255), round(g2 * 255), round(b2 * 255))
+
+
+def write_icons(t):
+    root = os.path.join(DATA, "icons")
+    d = os.path.join(root, THEME)
+    r, g, b, _ = rgba(t["accent"])
+    hue, _, asat = colorsys.rgb_to_hls(r, g, b)
+    # A pastel accent still has a clear hue; keep folders saturated enough to read as that hue.
+    sat = max(0.55, min(1.1, asat))
+    changed = atomic_write(os.path.join(d, "index.theme"),
+                           "[Icon Theme]\nName=%s\nComment=Adwaita with folders in the mugen-shell accent\n"
+                           "Inherits=Adwaita,hicolor\nDirectories=scalable/places,scalable/devices\n\n"
+                           "[scalable/places]\nContext=Places\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\n\n"
+                           "[scalable/devices]\nContext=Devices\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\n"
+                           % THEME)
+    for context, pattern in RECOLOUR.items():
+        src = os.path.join(ADWAITA_ICONS_ROOT, context)
+        if not os.path.isdir(src):
+            continue
+        for name in sorted(os.listdir(src)):
+            if not pattern.match(name):
+                continue
+            with open(os.path.join(src, name)) as f:
+                svg = f.read()
+            svg = re.sub(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", lambda m: recolour_hex(m, hue, sat), svg)
+            changed |= atomic_write(os.path.join(d, "scalable", context, name), svg)
+    ensure_alias(root, THEME, THEME_ALT)
+    return changed
+
+
+# ---------------------------------------------------------------- hyprtoolkit
+
+def rel_lum(c):
+    def lin(v):
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b, _ = rgba(c)
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
+
+def contrast(a, b):
+    la, lb = rel_lum(a), rel_lum(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+def readable_accent(accent, ink, minimum=3.0):
+    """hyprtoolkit writes text on the accent in the `background` colour, so the accent has to
+    stand apart from the face. Move its lightness the shorter way until it does."""
+    if contrast(accent, ink) >= minimum:
+        return accent
+    r, g, b, a = rgba(accent)
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    best = None
+    for target in (0.94, 0.10):
+        for i in range(1, 41):
+            l2 = l + (target - l) * i / 40
+            r2, g2, b2 = colorsys.hls_to_rgb(h, l2, s)
+            cand = "#%02x%02x%02x%02x" % (round(r2 * 255), round(g2 * 255), round(b2 * 255), round(a * 255))
+            if contrast(cand, ink) >= minimum:
+                if best is None or abs(l2 - l) < best[0]:
+                    best = (abs(l2 - l), cand)
+                break
+    return best[1] if best else accent
+
+
+def write_hyprtoolkit(t):
+    face_ink = t["face"][:7] + "ff"
+    accent = readable_accent(t["accent"], face_ink)
+    on_accent = "#1a0004ff" if luma(accent) > 0.55 else "#fff5f5ff"
+    font = t.get("font") or "M PLUS 2"
+    text = (
+        "# Generated by mugen-shell (scripts/apply-app-theme.py) from the shell's live palette.\n"
+        "# Read by hyprtoolkit apps such as hyprland-share-picker each time they start.\n"
+        "background = %s\n" % hypr(t["face"])
+        + "base = %s\n" % hypr(t["chipBg"])
+        + "alternate_base = %s\n" % hypr(t["chipBorder"])
+        + "text = %s\n" % hypr(t["text"], 1.0)
+        + "bright_text = %s\n" % hypr(on_accent)
+        + "accent = %s\n" % hypr(accent, 1.0)
+        + "accent_secondary = %s\n" % hypr(readable_accent(t["chipActiveBorder"][:7] + "ff", face_ink), 1.0)
+        + "rounding_large = 22\n"
+        + "rounding_small = 12\n"
+        # Pango reads a trailing number as a size ("M PLUS 2" is "M PLUS" at 2pt); the comma ends the family.
+        + "font_family = %s,\n" % font
+    )
+    path = os.path.join(CONFIG, "hypr", "hyprtoolkit.conf")
+    # The file is shared with any other Hyprland setup: a hyprtoolkit theme the user wrote
+    # (anything without our header) is theirs and stays untouched.
+    try:
+        with open(path, encoding="utf-8") as f:
+            if not f.readline().startswith("# Generated by mugen-shell"):
+                return False
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    return atomic_write(path, text)
+
+
+# ---------------------------------------------------------------- Legcord
+
+LEGCORD = os.path.join(CONFIG, "legcord")
+LEGCORD_THEME_ID = "mugen-shell"
+PALETTE_START = "/* mugen-shell:palette start: rewritten on every wallpaper change, edit outside this block */"
+PALETTE_END = "/* mugen-shell:palette end */"
+
+
+def write_legcord(t):
+    """Legcord reads theme files only when its window loads, but it watches Quick CSS and applies
+    every change live. So the theme carries the rules and the palette lives in a marked block of
+    Quick CSS; whatever the user writes outside the block is kept."""
+    if not os.path.isdir(LEGCORD):
+        return "legcord not installed"
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "legcord-theme.css")) as f:
+        theme_css = f.read()
+    tdir = os.path.join(LEGCORD, "themes", LEGCORD_THEME_ID)
+    manifest_path = os.path.join(tdir, "manifest.json")
+    enabled = True
+    try:
+        with open(manifest_path) as f:
+            # Switched off in Legcord's theme list: leave it off.
+            enabled = json.load(f).get("enabled", True) is not False
+    except (OSError, ValueError):
+        pass
+    manifest = {
+        "theme": "src.css", "name": "Mugen Shell", "author": "mugen-shell", "version": "1.0.0",
+        "description": "Discord on the shell's glass, following the wallpaper palette.",
+        "enabled": enabled, "supportsLegcordTitlebar": True,
+    }
+    # Discord's page cannot load local files, so the shell's Metropolis travels inside the theme.
+    font = os.path.join(here, "..", "assets", "fonts", "metropolis", "Metropolis-Bold.otf")
+    if os.path.isfile(font):
+        import base64
+        with open(font, "rb") as f:
+            data = base64.b64encode(f.read()).decode()
+        theme_css += ('\n@font-face {\n  font-family: "Mugen Metropolis";\n  font-weight: 100 900;\n'
+                      '  src: url(data:font/otf;base64,%s) format("opentype");\n}\n' % data)
+    atomic_write(os.path.join(tdir, "src.css"), theme_css)
+    try:
+        with open(manifest_path) as f:
+            same = json.load(f) == manifest
+    except (OSError, ValueError):
+        same = False
+    if not same:
+        atomic_write(manifest_path, json.dumps(manifest))
+
+    accent = t["accent"]
+    on_accent = "#1a0004" if luma(accent) > 0.55 else "#fff5f5"
+    block = "\n".join([
+        PALETTE_START,
+        ":root {",
+        # Solid in Legcord: the glass stays in the shell, Discord gets its colour fully opaque.
+        "  --mugen-face: %s;" % css(t["face"], 1.0),
+        "  --mugen-text: %s;" % css(t["text"]),
+        "  --mugen-text-2: %s;" % css(t["textSecondary"]),
+        "  --mugen-text-3: %s;" % css(t["textFaint"]),
+        "  --mugen-accent: %s;" % css(accent),
+        "  --mugen-accent-deep: %s;" % css(deep(accent)),
+        "  --mugen-on-accent: %s;" % on_accent,
+        "  --mugen-chip: %s;" % css(t["chipBg"]),
+        "  --mugen-chip-border: %s;" % css(t["chipBorder"]),
+        "  --mugen-chip-active: %s;" % css(t["chipActiveBg"]),
+        "  --mugen-chip-active-border: %s;" % css(t["chipActiveBorder"]),
+        "  --mugen-popup: %s;" % css(t["popupFace"], 1.0),
+        "  --mugen-popup-text: %s;" % css(t["popupText"]),
+        '  --mugen-font: "%s";' % (t.get("font") or "M PLUS 2"),
+        "}",
+        PALETTE_END,
+    ])
+    quick = os.path.join(LEGCORD, "quickCss.css")
+    try:
+        with open(quick) as f:
+            current = f.read()
+    except OSError:
+        current = ""
+    if PALETTE_START in current and PALETTE_END in current:
+        head, rest = current.split(PALETTE_START, 1)
+        tail = rest.split(PALETTE_END, 1)[1]
+        new = head + block + tail
+    else:
+        new = block + "\n" + (("\n" + current) if current.strip() else "")
+    # Legcord's watcher only reacts to in-place changes; a rename would detach it.
+    if new != current:
+        with open(quick, "w") as f:
+            f.write(new)
+    return "legcord palette updated"
+
+
+def main():
+    cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"),
+                         "mugen-shell", "app-theme.json")
+    if len(sys.argv) == 2 and sys.argv[1] == "--reapply":
+        with open(cache) as f:
+            raw = f.read()
+    elif len(sys.argv) == 2:
+        raw = sys.argv[1]
+    else:
+        print("usage: apply-app-theme.py '<json>' | --reapply", file=sys.stderr)
+        return 2
+    t = json.loads(raw)
+    for key in ("face", "text", "textSecondary", "textFaint", "accent", "chipBg", "chipBorder",
+                "chipActiveBg", "chipActiveBorder", "popupFace", "popupText", "mode"):
+        if key not in t:
+            print("missing %s" % key, file=sys.stderr)
+            return 2
+
+    atomic_write(cache, json.dumps(t, indent=2) + "\n")
+    gtk_changed = write_gtk(t)
+    icons_changed = write_icons(t)
+    write_hyprtoolkit(t)
+    print(write_legcord(t))
+
+    current_gtk = gsettings("get", "gtk-theme")
+    current_icons = gsettings("get", "icon-theme")
+    # Flip only on a real change, or to adopt the theme the first time.
+    if gtk_changed or current_gtk not in OURS:
+        print(flip("gtk-theme", "themes", ADWAITA_GTK))
+    if icons_changed or current_icons not in OURS:
+        print(flip("icon-theme", "icons", ADWAITA_ICONS))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

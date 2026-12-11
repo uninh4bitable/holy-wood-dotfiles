@@ -1,0 +1,27 @@
+singleton Hypr 1.0 Hypr.qml
+singleton CalendarGrid 1.0 CalendarGrid.qml
+singleton CalendarCli 1.0 CalendarCli.qml
+singleton Format 1.0 Format.qml
+singleton JsonStore 1.0 JsonStore.qml
+singleton Keybinds 1.0 Keybinds.qml
+singleton ModulePalettes 1.0 ModulePalettes.qml
+singleton Motion 1.0 Motion.qml
+singleton Rig 1.0 Rig.qml
+singleton WallpaperRules 1.0 WallpaperRules.qml
+singleton BarLayoutRules 1.0 BarLayoutRules.qml
+singleton DisplayBackend 1.0 DisplayBackend.qml
+singleton Metrics 1.0 Metrics.qml
+singleton Paths 1.0 Paths.qml
+singleton LauncherSearch 1.0 LauncherSearch.qml
+singleton AppUninstall 1.0 AppUninstall.qml
+singleton ChatText 1.0 ChatText.qml
+AiBackend 1.0 AiBackend.qml
+Colors 1.0 Colors.qml
+IconProvider 1.0 IconProvider.qml
+IconResolver 1.0 IconResolver.qml
+IpcRouter 1.0 IpcRouter.qml
+ModeManager 1.0 ModeManager.qml
+SettingsManager 1.0 SettingsManager.qml
+TimerManager 1.0 TimerManager.qml
+Typography 1.0 Typography.qml
+YuraState 1.0 YuraState.qml

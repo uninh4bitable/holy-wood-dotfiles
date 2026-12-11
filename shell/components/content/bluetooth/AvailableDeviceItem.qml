@@ -1,0 +1,159 @@
+import QtQuick
+import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
+import "../../ui" as UI
+import "../../../lib" as Theme
+
+Rectangle {
+    id: deviceItem
+
+    required property var modelData
+    required property int index
+    required property var theme
+    required property var icons
+    required property var modeManager
+    required property var bluetoothManager
+    required property int pairingDeviceIndex
+
+    signal pairRequested()
+
+    readonly property bool showsPairingError: deviceItem.bluetoothManager.pairingError !== "" && deviceItem.bluetoothManager.pairingAddress === deviceItem.modelData.address
+
+    readonly property bool isHighlighted: deviceMouseArea.containsMouse || deviceItem.ListView.isCurrentItem
+
+    height: 60
+    color: deviceItem.isHighlighted
+        ? (theme ? theme.surfaceInsetCardHover : Qt.rgba(0, 0, 0, 0.75))
+        : (theme ? theme.surfaceInsetCard : Qt.rgba(0, 0, 0, 0.65))
+    radius: deviceItem.isHighlighted ? 18 : height / 2
+    border.width: deviceItem.isHighlighted ? 1 : 0
+    border.color: theme
+        ? Qt.rgba(theme.glowPrimary.r, theme.glowPrimary.g, theme.glowPrimary.b, 0.5)
+        : Qt.rgba(0.65, 0.55, 0.85, 0.5)
+
+    Behavior on radius { NumberAnimation { duration: Theme.Motion.fast; easing.type: Easing.OutCubic } }
+    Behavior on border.width { NumberAnimation { duration: Theme.Motion.fast; easing.type: Easing.OutCubic } }
+
+    layer.enabled: true
+    layer.effect: Glow {
+        samples: 12
+        radius: 6
+        spread: 0.3
+        color: deviceItem.theme ? Qt.rgba(deviceItem.theme.glowPrimary.r, deviceItem.theme.glowPrimary.g, deviceItem.theme.glowPrimary.b, 0.15) : Qt.rgba(0.65, 0.55, 0.85, 0.15)
+        transparentBorder: true
+    }
+
+    Behavior on color {
+        ColorAnimation { duration: Theme.Motion.fast; easing.type: Easing.OutCubic }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: deviceItem.modeManager ? deviceItem.modeManager.scale(20) : 20
+        anchors.rightMargin: deviceItem.modeManager ? deviceItem.modeManager.scale(20) : 20
+        spacing: 12
+
+        UI.SvgIcon {
+            width: 20
+            height: 20
+            source: deviceItem.icons ? deviceItem.icons.bluetoothSvg : ""
+            color: deviceItem.modelData.paired
+                ? (deviceItem.theme ? deviceItem.theme.textSecondary : Qt.rgba(0.72, 0.72, 0.82, 0.90))
+                : (deviceItem.theme ? deviceItem.theme.accent : Qt.rgba(0.65, 0.55, 0.85, 0.9))
+            opacity: 0.8
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+
+            Text {
+                textFormat: Text.PlainText
+                text: deviceItem.modelData.name || deviceItem.modelData.address
+                color: (deviceItem.theme ? deviceItem.theme.textPrimary : Qt.rgba(0.92, 0.92, 0.96, 0.90))
+                font.pixelSize: 14
+                font.family: "M PLUS 2"
+                elide: Text.ElideRight
+            }
+
+            Text {
+                // Unnamed devices are all MAC, so the signal is the only way to tell them apart.
+                text: {
+                    if (deviceItem.showsPairingError) return deviceItem.bluetoothManager.pairingError
+                    const base = deviceItem.modelData.paired ? "Saved" : "New device"
+                    const rssi = deviceItem.modelData.rssi
+                    return rssi < 0 ? base + " · " + rssi + " dBm" : base
+                }
+                color: deviceItem.showsPairingError ? Qt.rgba(0.90, 0.45, 0.55, 1.0)
+                    : deviceItem.modelData.paired
+                    ? (deviceItem.theme ? deviceItem.theme.textSecondary : Qt.rgba(0.72, 0.72, 0.82, 0.70))
+                    : (deviceItem.theme ? deviceItem.theme.accent : Qt.rgba(0.65, 0.55, 0.85, 0.9))
+                font.pixelSize: 11
+                font.family: "M PLUS 2"
+            }
+        }
+
+        Rectangle {
+            width: 80
+            height: 28
+            radius: height / 2
+            color: {
+                if (!pairButtonArea.enabled) {
+                    return Qt.rgba(0.5, 0.5, 0.5, 0.2)
+                } else if (deviceItem.modelData.paired) {
+                    return Qt.rgba(0.5, 0.5, 0.5, 0.2)
+                } else {
+                    return (deviceItem.theme ? (pairButtonArea.containsMouse ? Qt.lighter(deviceItem.theme.accent, 1.15) : deviceItem.theme.accent) : Qt.rgba(0.65, 0.55, 0.85, pairButtonArea.containsMouse ? 0.4 : 0.3))
+                }
+            }
+
+            Behavior on color {
+                ColorAnimation { duration: Theme.Motion.fast; easing.type: Easing.OutCubic }
+            }
+
+            Text {
+                anchors.centerIn: parent
+                text: {
+                    if (deviceItem.bluetoothManager.isPairing && deviceItem.pairingDeviceIndex === deviceItem.index) {
+                        return "Pairing..."
+                    } else if (deviceItem.modelData.paired) {
+                        return "Saved"
+                    } else {
+                        return "Pair"
+                    }
+                }
+                color: (deviceItem.theme ? deviceItem.theme.textPrimary : Qt.rgba(0.95, 0.93, 0.98, 0.95))
+                font.pixelSize: 11
+                font.weight: Font.Medium
+                font.family: "M PLUS 2"
+                opacity: pairButtonArea.enabled && !deviceItem.modelData.paired ? 1.0 : 0.5
+            }
+
+            MouseArea {
+                id: pairButtonArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                z: 1
+                enabled: !deviceItem.modelData.paired && !deviceItem.bluetoothManager.isPairing
+                onClicked: deviceItem.pairRequested()
+            }
+        }
+    }
+
+    MouseArea {
+        id: deviceMouseArea
+        anchors.fill: parent
+        anchors.rightMargin: 90
+        hoverEnabled: true
+        cursorShape: Qt.ArrowCursor
+        z: -1
+        propagateComposedEvents: false
+
+        onEntered: {
+            if (deviceItem.ListView.view) {
+                deviceItem.ListView.view.currentIndex = deviceItem.index
+            }
+        }
+    }
+}

@@ -1,0 +1,55 @@
+//@ pragma UseQApplication
+//@ pragma Env QSG_DISTANCEFIELD_ANTIALIASING=gray
+// Greyscale text AA, as the desktop asks (font-antialiasing 'grayscale'). Unset, Qt picks subpixel
+// whenever the portal is up when the process starts, so the same text changed look across restarts.
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "./lib" as Theme
+import "./components/yura" as Yura
+
+ShellRoot {
+    id: root
+
+    Theme.Colors { id: themeColors; settings: settingsManager }
+    Theme.IconProvider { id: icons }
+    Theme.AiBackend { id: aiBackend }
+    Theme.SettingsManager { id: settingsManager }
+
+    // Every launch path (exec-once, install.sh, the monitor Restart) starts here, so this is the one gate.
+    Connections {
+        target: settingsManager
+        function onYuraEnabledChanged() { if (!settingsManager.yuraEnabled) Qt.quit() }
+    }
+
+    Theme.YuraState {
+        id: yuraState
+        settingsManager: settingsManager
+        panelSide: settingsManager.yuraPanelSide
+        panelWidth: settingsManager.yuraPanelWidth
+        panelHeight: settingsManager.yuraPanelHeight
+    }
+
+    Yura.YuraChatPanel {
+        id: chatPanel
+        yuraState: yuraState
+        theme: themeColors
+        icons: icons
+        aiBackend: aiBackend
+        settingsManager: settingsManager
+    }
+
+    IpcHandler {
+        target: "yura"
+        function toggle() { yuraState.toggle() }
+        function open()   { yuraState.open() }
+        function close()  { yuraState.close() }
+        // Called by the bar spotlight orb with its screen position, so the panel orb can fly in.
+        function toggleFrom(x: int, y: int, size: int, conv_id: int) {
+            yuraState.toggleFrom(x, y, size)
+            // toggleFrom is a toggle, so a conversation must not follow the closing half.
+            if (conv_id > 0 && yuraState.expanded) chatPanel.showConversation(conv_id)
+        }
+    }
+}

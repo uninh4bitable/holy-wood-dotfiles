@@ -1,0 +1,269 @@
+/**
+ * @name Mugen Shell
+ * @description Discord on the shell's glass: the bar's face, chips, accent and type. Colours come from
+ *   the --mugen-* palette that mugen-shell writes into Legcord's Quick CSS on every wallpaper change.
+ * @author mugen-shell
+ * @version 1.0.0
+ */
+
+/* Fallbacks only cover the moment before the palette block loads. :where() gives them no
+   specificity, so the palette's :root in Quick CSS wins whatever order Legcord inserts the two in
+   (it inserts this theme after Quick CSS, so a plain :root here kept crimson on every wallpaper). */
+:where(:root) {
+  --mugen-face: rgb(7, 6, 8);
+  --mugen-text: #fff5f5;
+  --mugen-text-2: #e4cfd3;
+  --mugen-text-3: #bca4a9;
+  --mugen-accent: #dc143c;
+  --mugen-accent-deep: #7e0b22;
+  --mugen-on-accent: #fff5f5;
+  --mugen-chip: rgba(27, 18, 22, 0.16);
+  --mugen-chip-border: rgba(97, 55, 67, 0.40);
+  --mugen-chip-active: rgba(220, 20, 60, 0.25);
+  --mugen-chip-active-border: rgba(220, 20, 60, 0.40);
+  --mugen-popup: rgb(22, 11, 16);
+  --mugen-popup-text: #fff5f5;
+  --mugen-font: "M PLUS 2";
+}
+
+/* Raised surfaces are solid: Discord paints popouts (the profile one included) with them, and a
+   translucent chip there let everything behind show through. */
+:root {
+  --mugen-raised: color-mix(in srgb, var(--mugen-popup), var(--mugen-text) 5%);
+  --mugen-raised-2: color-mix(in srgb, var(--mugen-popup), var(--mugen-text) 9%);
+}
+
+/* ---- Discord's tokens, re-pointed at the shell palette (old and visual-refresh names) ---- */
+
+:root,
+html,
+.theme-dark,
+.theme-darker,
+.theme-midnight,
+.theme-light,
+.visual-refresh,
+.visual-refresh.theme-dark,
+.visual-refresh.theme-darker,
+.visual-refresh.theme-midnight,
+.visual-refresh.theme-light {
+  --font-primary: var(--mugen-font), "gg sans", "Noto Sans", sans-serif !important;
+  --font-display: "Mugen Metropolis", var(--mugen-font), "gg sans", sans-serif !important;
+  --font-headline: "Mugen Metropolis", var(--mugen-font), "gg sans", sans-serif !important;
+
+  /* Every base layer is the shell's face colour, solid. */
+  --background-primary: var(--mugen-face) !important;
+  --background-secondary: var(--mugen-face) !important;
+  --background-secondary-alt: var(--mugen-raised) !important;
+  --background-tertiary: var(--mugen-face) !important;
+  --background-base-lowest: var(--mugen-face) !important;
+  --background-base-lower: var(--mugen-face) !important;
+  --background-base-low: var(--mugen-face) !important;
+  --background-surface-high: var(--mugen-popup) !important;
+  --background-surface-higher: var(--mugen-raised) !important;
+  --background-surface-highest: var(--mugen-raised-2) !important;
+  --bg-base-primary: var(--mugen-face) !important;
+  --bg-base-secondary: var(--mugen-face) !important;
+  --bg-base-tertiary: var(--mugen-face) !important;
+  --bg-surface-raised: var(--mugen-raised) !important;
+  --bg-surface-overlay: var(--mugen-popup) !important;
+  --chat-background-default: var(--mugen-face) !important;
+  --app-frame-background: var(--mugen-face) !important;
+  --background-mobile-primary: var(--mugen-face) !important;
+  --background-mobile-secondary: var(--mugen-face) !important;
+  --home-background: var(--mugen-face) !important;
+  --activity-card-background: var(--mugen-chip) !important;
+  --card-primary-bg: var(--mugen-chip) !important;
+  --card-secondary-bg: var(--mugen-chip) !important;
+
+  /* Floating surfaces: the shell's popup face. */
+  --background-floating: var(--mugen-popup) !important;
+  --modal-background: var(--mugen-popup) !important;
+  --modal-footer-background: transparent !important;
+  --bg-overlay-floating: var(--mugen-popup) !important;
+  --background-nested-floating: var(--mugen-popup) !important;
+
+  /* Profile popouts and cards paint from their own tokens. */
+  --profile-body-background-color: var(--mugen-popup) !important;
+  --profile-body-background-hover: var(--mugen-chip) !important;
+  --profile-body-divider-color: var(--mugen-chip-border) !important;
+  --profile-body-border-color: var(--mugen-chip-border) !important;
+  --profile-gradient-overlay-color: var(--mugen-popup) !important;
+  --profile-gradient-primary-color: var(--mugen-popup) !important;
+  --profile-gradient-secondary-color: var(--mugen-popup) !important;
+  --profile-message-input-border-color: var(--mugen-chip-border) !important;
+  --user-profile-overlay-background: var(--mugen-chip) !important;
+  --user-profile-overlay-background-hover: var(--mugen-chip-active) !important;
+
+  /* Interaction: the shell's chips. */
+  --background-modifier-hover: var(--mugen-chip) !important;
+  --background-modifier-active: var(--mugen-chip-active) !important;
+  --background-modifier-selected: var(--mugen-chip-active) !important;
+  --background-modifier-accent: var(--mugen-chip-border) !important;
+  --background-message-hover: var(--mugen-chip) !important;
+  --background-message-highlight: var(--mugen-chip-active) !important;
+  --background-message-highlight-hover: var(--mugen-chip-active) !important;
+  --background-mentioned: var(--mugen-chip-active) !important;
+  --background-mentioned-hover: var(--mugen-chip-active) !important;
+  --info-warning-foreground: var(--mugen-accent) !important;
+  --interactive-background-hover: var(--mugen-chip) !important;
+  --interactive-background-active: var(--mugen-chip-active) !important;
+  --interactive-background-selected: var(--mugen-chip-active) !important;
+
+  --channeltextarea-background: var(--mugen-chip) !important;
+  --input-background: var(--mugen-chip) !important;
+  --input-background-default: var(--mugen-chip) !important;
+  --input-border: var(--mugen-chip-border) !important;
+  --input-border-default: var(--mugen-chip-border) !important;
+  --deprecated-text-input-bg: var(--mugen-chip) !important;
+  --deprecated-text-input-border: var(--mugen-chip-border) !important;
+
+  --border-faint: var(--mugen-chip-border) !important;
+  --border-subtle: var(--mugen-chip-border) !important;
+  --border-normal: var(--mugen-chip-border) !important;
+  --border-strong: var(--mugen-chip-active-border) !important;
+
+  /* Text. */
+  --text-normal: var(--mugen-text) !important;
+  --text-default: var(--mugen-text) !important;
+  --text-strong: var(--mugen-text) !important;
+  --header-primary: var(--mugen-text) !important;
+  --interactive-active: var(--mugen-text) !important;
+  --interactive-hover: var(--mugen-text) !important;
+  --interactive-text-active: var(--mugen-text) !important;
+  --interactive-text-hover: var(--mugen-text) !important;
+  --channels-selected: var(--mugen-text) !important;
+  --text-muted: var(--mugen-text-2) !important;
+  --text-subtle: var(--mugen-text-2) !important;
+  --header-secondary: var(--mugen-text-2) !important;
+  --interactive-normal: var(--mugen-text-2) !important;
+  --interactive-text-default: var(--mugen-text-2) !important;
+  --channels-default: var(--mugen-text-2) !important;
+  --channel-icon: var(--mugen-text-3) !important;
+  --interactive-muted: var(--mugen-text-3) !important;
+  --text-placeholder: var(--mugen-text-3) !important;
+  --text-tertiary: var(--mugen-text-3) !important;
+
+  /* Accent: the wallpaper's colour where Discord uses its blurple. */
+  --brand-500: var(--mugen-accent) !important;
+  --brand-560: var(--mugen-accent-deep) !important;
+  --brand-600: var(--mugen-accent-deep) !important;
+  --brand-experiment: var(--mugen-accent) !important;
+  --brand-experiment-500: var(--mugen-accent) !important;
+  --brand-experiment-560: var(--mugen-accent-deep) !important;
+  --brand-experiment-600: var(--mugen-accent-deep) !important;
+  --bg-brand: var(--mugen-accent) !important;
+  --text-brand: var(--mugen-accent) !important;
+  --text-link: var(--mugen-accent) !important;
+  --control-brand-foreground: var(--mugen-accent) !important;
+  --control-brand-foreground-new: var(--mugen-accent) !important;
+  --button-filled-brand-background: var(--mugen-accent) !important;
+  --button-filled-brand-background-hover: var(--mugen-accent-deep) !important;
+  --button-filled-brand-background-active: var(--mugen-accent-deep) !important;
+  --button-filled-brand-text: var(--mugen-on-accent) !important;
+  --mention-foreground: var(--mugen-accent) !important;
+  --mention-background: var(--mugen-chip-active) !important;
+  --redesign-button-primary-background: var(--mugen-accent) !important;
+  --redesign-button-primary-hover-background: var(--mugen-accent-deep) !important;
+  --redesign-button-primary-active-background: var(--mugen-accent-deep) !important;
+  --redesign-button-primary-text: var(--mugen-on-accent) !important;
+  /* The 2025 tokens: primary buttons (Add Friend among them) and brand fills read the
+     --blurple-NN scale directly, so the --brand-* names above never reach them. */
+  --control-primary-background-default: var(--mugen-accent) !important;
+  --control-primary-background-hover: var(--mugen-accent-deep) !important;
+  --control-primary-background-active: var(--mugen-accent-deep) !important;
+  --control-primary-border-default: var(--mugen-chip-active-border) !important;
+  --control-primary-border-hover: var(--mugen-chip-active-border) !important;
+  --control-primary-border-active: var(--mugen-chip-active-border) !important;
+  --control-primary-text-default: var(--mugen-on-accent) !important;
+  --control-primary-text-hover: var(--mugen-on-accent) !important;
+  --control-primary-text-active: var(--mugen-on-accent) !important;
+  --control-primary-icon-default: var(--mugen-on-accent) !important;
+  --control-primary-icon-hover: var(--mugen-on-accent) !important;
+  --control-primary-icon-active: var(--mugen-on-accent) !important;
+  --background-brand: var(--mugen-accent) !important;
+  --icon-brand: var(--mugen-accent) !important;
+  --opacity-blurple-12: color-mix(in srgb, var(--mugen-accent) 12%, transparent) !important;
+  --opacity-blurple-16: color-mix(in srgb, var(--mugen-accent) 16%, transparent) !important;
+  --opacity-blurple-20: color-mix(in srgb, var(--mugen-accent) 20%, transparent) !important;
+  --opacity-blurple-24: color-mix(in srgb, var(--mugen-accent) 24%, transparent) !important;
+
+  --scrollbar-thin-thumb: var(--mugen-chip-border) !important;
+  --scrollbar-thin-track: transparent !important;
+  --scrollbar-auto-thumb: var(--mugen-chip-border) !important;
+  --scrollbar-auto-track: transparent !important;
+  --scrollbar-auto-scrollbar-color-thumb: var(--mugen-chip-border) !important;
+  --scrollbar-auto-scrollbar-color-track: transparent !important;
+}
+
+/* ---- Solid window in the shell's face colour, slightly smaller type ---- */
+
+html {
+  font-size: 14px !important;
+}
+
+html,
+body,
+#app-mount {
+  background: var(--mugen-face) !important;
+}
+
+#app-mount {
+  font-family: var(--font-primary);
+}
+
+/* The pieces that sat on darker panels keep a hint of separation from the shell's chips. */
+#app-mount [class*="panels_"],
+#app-mount nav[class*="guilds_"] {
+  border-color: var(--mugen-chip-border) !important;
+}
+
+/* Message box and search: the bar's chip, rounded like the shell's controls. */
+#app-mount [class*="channelTextArea_"] [class*="scrollableContainer_"],
+#app-mount [class*="channelTextArea_"] > [class*="inner_"] {
+  background: var(--mugen-chip) !important;
+  border: 1px solid var(--mugen-chip-border) !important;
+  border-radius: 14px !important;
+}
+
+/* Context menus, popouts and tooltips: the shell's popup face. */
+#app-mount [class*="menu_"],
+#app-mount [class*="popout_"],
+#app-mount [class*="userPopoutOuter_"],
+#app-mount [class*="userProfileOuter_"],
+#app-mount [class*="userPopoutInner_"],
+#app-mount [class*="tooltip_"]:not([class*="tooltipPointer"]) {
+  background: var(--mugen-popup) !important;
+  color: var(--mugen-popup-text) !important;
+  border: 1px solid var(--mugen-chip-border) !important;
+  border-radius: 14px !important;
+}
+
+#app-mount [class*="menu_"] [class*="item_"]:hover,
+#app-mount [class*="menu_"] [class*="item_"][class*="focused_"] {
+  background: var(--mugen-chip-active) !important;
+  color: var(--mugen-popup-text) !important;
+}
+
+/* Metropolis, the shell's display face, on titles, names and headers. */
+#app-mount h1, #app-mount h2, #app-mount h3,
+#app-mount [class*="username_"],
+#app-mount [class*="name_"],
+#app-mount [class*="title_"],
+#app-mount [class*="header_"] {
+  font-family: "Mugen Metropolis", var(--mugen-font), "gg sans", sans-serif !important;
+}
+
+/* Text selection and the focus ring follow the accent. */
+::selection {
+  background: var(--mugen-accent-deep);
+  color: var(--mugen-text);
+}
+
+:focus-visible {
+  outline-color: var(--mugen-accent) !important;
+}
+
+/* Add Friend sets its text to a fixed white; on a light accent that would vanish. */
+#app-mount [class*="addFriend_"]:not([aria-selected="true"]) {
+  color: var(--mugen-on-accent) !important;
+}

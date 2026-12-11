@@ -1,0 +1,165 @@
+{
+  "autoCloseTimer": {
+    "interval": 5000
+  },
+  "barBackground": {
+    "enabled": true,
+    "palette": "harmony",
+    "spread": 0.06
+  },
+  "glass": {
+    "opacityDark": 0.82,
+    "opacityLight": 0.65
+  },
+  "blur": {
+    "enabled": true,
+    "size": 5,
+    "passes": 3,
+    "noise": 0.02,
+    "contrast": 1.0,
+    "brightness": 1.2,
+    "vibrancy": 0.0,
+    "xray": false,
+    "ignoreOpacity": true
+  },
+  "battery": {
+    "showPercent": false
+  },
+  "animations": {
+    "speed": "normal",
+    "durationMultiplier": 1.0,
+    "reduceMotion": false
+  },
+  "notification": {
+    "sound": "None",
+    "enabled": true,
+    "suppressOnFullscreen": false,
+    "popupTimeout": 5000
+  },
+  "launcher": {
+    "terminal": "kitty",
+    "typeToSearch": true
+  },
+  "screenRecorder": {
+    "systemAudio": true,
+    "microphone": false
+  },
+  "timer": {
+    "sound": "None"
+  },
+  "volume": {
+    "step": 2,
+    "max": 100
+  },
+  "wallpaper": {
+    "pauseWhen": "fullscreen",
+    "pauseApps": [],
+    "speed": 1.0,
+    "sound": false,
+    "volume": 50,
+    "fit": "fill",
+    "brightness": 0,
+    "saturation": 0,
+    "transition": "wave",
+    "transitionSeconds": 1.3,
+    "slideshow": false,
+    "slideshowMinutes": 15,
+    "slideshowOrder": "shuffle"
+  },
+  "lockTimer": {
+    "minutes": 10
+  },
+  "idle": {
+    "suspendMinutes": 30,
+    "dpmsMinutes": 0
+  },
+  "lockScreen": {
+    "showEvents": true,
+    "showLocation": true
+  },
+  "date": {
+    "format": "ddd M/d"
+  },
+  "clock": {
+    "show24Hour": true,
+    "showSeconds": false
+  },
+  "weather": {
+    "enabled": true,
+    "location": "",
+    "unit": "celsius"
+  },
+  "calendar": {
+    "weekStart": 0
+  },
+  "bar": {
+    "height": 60,
+    "radius": 50,
+    "marginH": 10,
+    "marginV": 6,
+    "autoHide": false,
+    "surface": {
+      "custom": false,
+      "hue": 0.611111,
+      "saturation": 0.130435,
+      "lightness": 0.090196,
+      "opacity": 0.82,
+      "border": true
+    }
+  },
+  "workspaces": {
+    "count": 5
+  },
+  "display": {
+    "monitor": ""
+  },
+  "ai": {
+    "barModel": "",
+    "barThinking": false
+  },
+  "yura": {
+    "enabled": true,
+    "panelSide": "left",
+    "panelWidth": 700,
+    "panelHeight": 640,
+    "sidebarCollapsed": false,
+    "idleBreath": true,
+    "autoCollapseMin": 0,
+    "typingSpeed": "instant"
+  },
+  "barLayout": {
+    "items": [
+      { "id": "launcher", "side": "left", "visible": true },
+      { "id": "separator", "side": "left", "visible": true },
+      { "id": "clock", "side": "left", "visible": true },
+      { "id": "timer", "side": "left", "visible": true },
+      { "id": "separator", "side": "left", "visible": true },
+      { "id": "weather", "side": "left", "visible": true },
+      { "id": "separator", "side": "left", "visible": true },
+      { "id": "wallpaper", "side": "left", "visible": true },
+      { "id": "screenshot", "side": "left", "visible": true },
+      { "id": "recorder", "side": "left", "visible": true },
+      { "id": "separator", "side": "left", "visible": true },
+      { "id": "volume", "side": "left", "visible": true },
+      { "id": "music", "side": "left", "visible": true },
+      { "id": "separator", "side": "left", "visible": true },
+      { "id": "yura", "side": "left", "visible": true },
+      { "id": "tray", "side": "right", "visible": true },
+      { "id": "separator", "side": "right", "visible": true },
+      { "id": "notifications", "side": "right", "visible": true },
+      { "id": "separator", "side": "right", "visible": true },
+      { "id": "ime", "side": "right", "visible": true },
+      { "id": "idle", "side": "right", "visible": true },
+      { "id": "brightness", "side": "right", "visible": true },
+      { "id": "game-mode", "side": "right", "visible": true },
+      { "id": "night-light", "side": "right", "visible": true },
+      { "id": "battery", "side": "right", "visible": true },
+      { "id": "separator", "side": "right", "visible": true },
+      { "id": "airplane", "side": "right", "visible": true },
+      { "id": "wifi", "side": "right", "visible": true },
+      { "id": "bluetooth", "side": "right", "visible": true },
+      { "id": "separator", "side": "right", "visible": true },
+      { "id": "power", "side": "right", "visible": true }
+    ]
+  }
+}
