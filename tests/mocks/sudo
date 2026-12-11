@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Mock sudo: runs the command unprivileged, and only if it is another mock.
+source "$(dirname -- "$0")/_lib"
+case "${1:-}" in -v | -n) mlog "sudo $*"; exit 0 ;; esac
+mlog "sudo $*"
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+case "$1" in
+  cp | sed) exec "$@" ;;   # pacman.conf edits inside the test root
+esac
+[[ -x "$here/$1" ]] || { echo "mock sudo: refusing non-mocked command: $1" >&2; exit 99; }
+exec "$here/$1" "${@:2}"

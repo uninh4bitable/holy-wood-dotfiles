@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Mock makepkg: refuses root like the real one; "builds" by creating the package files.
+source "$(dirname -- "$0")/_lib"
+((EUID != 0)) || { echo "mock makepkg: running as root is not allowed" >&2; exit 1; }
+dest=${PKGDEST:-$PWD}
+case "$PWD" in
+  */packaging/arch) list=("holy-wood-$(cat ../../VERSION)-1-x86_64.pkg.tar.zst") ;;
+  */arch/mugen-shell) list=(mugen-shell-0.1.0-1-x86_64.pkg.tar.zst mugen-ai-0.1.0-1-x86_64.pkg.tar.zst mugen-audio-0.1.0-1-x86_64.pkg.tar.zst) ;;
+  */paru) list=(paru-2.0.0-1-x86_64.pkg.tar.zst) ;;
+  *) list=(unknown-1-1-x86_64.pkg.tar.zst) ;;
+esac
+if [[ " $* " == *" --packagelist "* ]]; then printf "$dest/%s\n" "${list[@]}"; exit 0; fi
+mlog "makepkg $*"
+mfail makepkg && exit 1
+mkdir -p "$dest"
+for f in "${list[@]}"; do echo "built $(date +%s%N)" > "$dest/$f"; done
+if [[ " $* " == *" -si "* || " $* " == *" -i "* ]]; then
+  for f in "${list[@]}"; do db_add "${f%%-[0-9]*}"; done
+  # Installing paru puts the (mock) command on PATH, as the real package would.
+  [[ "$PWD" == */paru ]] && ln -sf "$(dirname -- "$(realpath -- "$0")")/optional/paru" "$MOCK_DIR/bin/paru"
+fi

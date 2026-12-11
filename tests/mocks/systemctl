@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+source "$(dirname -- "$0")/_lib"
+f="$MOCK_DIR/enabled"
+if [[ "${1:-}" == --user ]]; then f="$MOCK_DIR/user-enabled"; shift; fi
+mlog "systemctl $*"
+cmd=$1; shift
+args=(); now=0; for a in "$@"; do case "$a" in --now) now=1 ;; -*) ;; *) args+=("$a") ;; esac; done
+case "$cmd" in
+  is-system-running) echo running ;;
+  show-environment) echo "HOME=$HOME" ;;
+  is-enabled) grep -qxF "${args[0]}" "$f" && { [[ " $* " == *" --quiet "* ]] || echo enabled; exit 0; }; [[ " $* " == *" --quiet "* ]] || echo disabled; exit 1 ;;
+  is-active) exit 1 ;;
+  enable) for u in "${args[@]}"; do grep -qxF "$u" "$f" || echo "$u" >> "$f"; done ;;
+  disable) for u in "${args[@]}"; do t=$(mktemp); grep -vxF "$u" "$f" > "$t"; mv "$t" "$f"; done ;;
+  --failed | daemon-reload | try-restart | start | stop | import-environment) ;;
+  *) ;;
+esac
+exit 0

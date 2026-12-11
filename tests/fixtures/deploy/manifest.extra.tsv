@@ -1,0 +1,4 @@
+alpha	tests/fixtures/deploy/app.conf	@CONFIG/alpha/app.conf	managed	reload=none
+beta	tests/fixtures/deploy/tree	@CONFIG/beta tree	managed	reload=none
+seedtest	tests/fixtures/deploy/seed.json	@CONFIG/seed test/settings.json	seed	private
+linked	tests/fixtures/deploy/tree	@CONFIG/linked	managed	root-link

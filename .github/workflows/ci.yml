@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, tests, package
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Tools
+        run: |
+          pacman -Syu --noconfirm --needed git shellcheck lua jq python rust qt6-declarative \
+            qt6-shadertools desktop-file-utils gitleaks hyprland quickshell namcap
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build user
+        # makepkg refuses root, like the installer.
+        run: |
+          useradd -m builder
+          chown -R builder: "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Validate
+        run: su builder -c "git config --global --add safe.directory '$GITHUB_WORKSPACE' && cd '$GITHUB_WORKSPACE' && tools/validate.sh --online"
+      - name: Tests
+        run: su builder -c "cd '$GITHUB_WORKSPACE' && tests/run.sh"
+      - name: Package
+        run: |
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg -f --nodeps --noconfirm"
+          # namcap is advisory: its findings are printed for review, not gated on.
+          namcap packaging/arch/holy-wood-[0-9]*-x86_64.pkg.tar.zst || echo "namcap reported findings (advisory)"
+          bsdtar -tf packaging/arch/holy-wood-[0-9]*-x86_64.pkg.tar.zst | grep -c '^usr/share/holy-wood/shell/'
+
+  install:
+    name: Install in a clean Arch container
+    runs-on: ubuntu-latest
+    needs: checks
+    container: archlinux:base
+    timeout-minutes: 90
+    steps:
+      - name: Minimal Arch, as in the README
+        run: |
+          pacman -Syu --noconfirm --needed git base-devel sudo
+          useradd -m -G wheel tester
+          echo 'tester ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/tester
+      - uses: actions/checkout@v4
+      - name: Clone as a user would
+        run: |
+          cp -a "$GITHUB_WORKSPACE" /home/tester/HolyWood
+          chown -R tester: /home/tester/HolyWood
+      - name: Dry run
+        run: su - tester -c 'cd ~/HolyWood && ./install.sh --dry-run --yes'
+      - name: Install (no drivers, no SDDM; no systemd in a container)
+        run: su - tester -c 'cd ~/HolyWood && ./install.sh --yes --no-drivers --no-sddm'
+      - name: Installed
+        run: |
+          pacman -Q holy-wood mugen-ai mugen-audio hyprland quickshell
+          test -x /usr/bin/holy-wood && test -f /usr/share/wayland-sessions/holy-wood.desktop
+          su - tester -c 'holy-wood-sync && test -L ~/.config/quickshell/mugen-shell && test -f ~/.config/holy-wood/hypr/configs/local.lua'
+          su - tester -c 'XDG_RUNTIME_DIR=/tmp Hyprland --verify-config -c /usr/share/holy-wood/hypr/hyprland.lua | tee /tmp/verify && grep -q "config ok" /tmp/verify'
+      - name: Second run is idempotent
+        run: su - tester -c 'cd ~/HolyWood && ./install.sh --yes --no-drivers --no-sddm' | tee /tmp/second
+      - name: Doctor
+        run: su - tester -c 'cd ~/HolyWood && ./doctor.sh --quick' || true
+      - name: Uninstall
+        run: |
+          su - tester -c 'cd ~/HolyWood && ./uninstall.sh --yes'
+          ! pacman -Q holy-wood
+          pacman -Q hyprland

@@ -1,0 +1,12 @@
+# gitleaks configuration for tools/validate.sh and CI: default rules + reviewed false positives.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "build output and local overlays, never committed"
+paths = ['''^native/target/''', '''^local/''', '''^packaging/arch/(src|pkg)/''']
+
+[[allowlists]]
+description = "NetworkManager field names compared in WiFiManager.qml"
+regexTarget = "line"
+regexes = ['''key === "802-11-wireless\.[a-z-]+"''']

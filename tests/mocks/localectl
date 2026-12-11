@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+printf '   System Locale: LANG=C.UTF-8\n       VC Keymap: us\n      X11 Layout: us\n'

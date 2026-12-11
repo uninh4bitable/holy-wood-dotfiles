@@ -1,0 +1,8 @@
+# Shared by the mocks: every call is logged as "name args" to $MOCK_DIR/log.
+# shellcheck shell=bash
+: "${MOCK_DIR:?mocks need MOCK_DIR}"
+mlog() { printf '%s\n' "$*" >> "$MOCK_DIR/log"; }
+mfail() { [[ " ${MOCK_FAIL:-} " == *" $1 "* ]]; }
+db_add() { local p v=${2:-1.0-1}; p=$1; db_del "$p"; printf '%s %s\n' "$p" "$v" >> "$MOCK_DIR/installed"; }
+db_del() { local t; t=$(mktemp); awk -v p="$1" '$1!=p' "$MOCK_DIR/installed" > "$t"; mv "$t" "$MOCK_DIR/installed"; }
+db_has() { awk -v p="$1" '{for (i = 1; i <= NF; i++) if (i != 2 && $i == p) f = 1} END {exit !f}' "$MOCK_DIR/installed"; }

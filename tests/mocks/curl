@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Mock curl: reachability checks succeed; the AUR RPC answers for the asked names.
+source "$(dirname -- "$0")/_lib"
+url=${*: -1}
+mlog "curl $url"
+case "$url" in
+  *aur.archlinux.org/rpc/*)
+    names=$(grep -oE 'arg\[\]=[^&]+' <<< "$url" | cut -d= -f2)
+    printf '{"resultcount":0,"results":['
+    sep=''
+    for n in $names; do
+      [[ -e "$MOCK_DIR/aur-missing-$n" ]] && continue
+      m='"maintainer1"'; [[ -e "$MOCK_DIR/aur-orphan-$n" ]] && m=null
+      printf '%s{"Name":"%s","Version":"1.0-1","Maintainer":%s,"NumVotes":42,"OutOfDate":null}' "$sep" "$n" "$m"
+      sep=,
+    done
+    printf ']}\n' ;;
+  *) : ;;
+esac

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Mock git: clones are faked (no network); everything else is the real git.
+source "$(dirname -- "$0")/_lib"
+if [[ "${1:-}" == clone ]]; then
+  mlog "git $*"
+  dest=${*: -1}; mkdir -p "$dest"; : > "$dest/.mock-clone"
+  [[ "$dest" == */paru ]] && printf 'pkgname=paru\n' > "$dest/PKGBUILD"
+  [[ "$dest" == */mugen-shell ]] && mkdir -p "$dest/arch/mugen-shell"
+  exit 0
+fi
+# Commands inside a faked clone: fetch/checkout succeed, HEAD is what was checked out.
+if [[ "${1:-}" == -C && -e "${2:-}/.mock-clone" ]]; then
+  dir=$2; shift 2
+  mlog "git -C $dir $*"
+  while [[ "${1:-}" == -c ]]; do shift 2; done
+  case "${1:-}" in
+    checkout) printf '%s\n' "${*: -1}" > "$dir/.mock-head" ;;
+    rev-parse) cat "$dir/.mock-head" 2> /dev/null ;;
+  esac
+  exit 0
+fi
+exec "${MOCK_REAL_GIT:?}" "$@"

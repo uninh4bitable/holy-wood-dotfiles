@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+source "$(dirname -- "$0")/_lib"
+case "${1:-}" in
+  --repo-list) echo core; echo extra; grep -q '^\[multilib\]' "${HOLY_WOOD_TEST_ROOT:-}/etc/pacman.conf" 2> /dev/null && echo multilib ;;
+  SigLevel) echo "Required DatabaseOptional" ;;
+esac
+exit 0
