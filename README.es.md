@@ -11,7 +11,30 @@ aparte.
 > **Estado:** 1.0.0, primera versión pública. La shell y su configuración son el escritorio diario
 > del autor; las decisiones del instalador se prueban en 24 máquinas simuladas, y todavía no se ha
 > verificado una instalación completa en una máquina limpia. Detalles en
-> [Testing](docs/TESTING.md) (en inglés). Las capturas llegarán más adelante.
+> [Testing](docs/TESTING.md) (en inglés).
+
+## Demostración
+
+[![Holy Wood: el panel de Night Light sobre Thunar, ambos con los colores del fondo](docs/media/holy-wood-showcase.jpg)](docs/media/holy-wood-showcase.mp4)
+
+Un recorrido de 1:50 grabado con la propia grabadora del shell (1920×1080, 60 fps, audio del
+sistema). Haz clic en la imagen para abrir el video ([MP4, 33 MB](docs/media/holy-wood-showcase.mp4)).
+
+| Tiempo | Qué se ve |
+| --- | --- |
+| 0:00 | Arranca la grabadora integrada; `SUPER+M` abre el reproductor de música |
+| 0:06 | Menús de la bandeja que se abren al pasar el cursor |
+| 0:12 | Legcord y Thunar con los colores del fondo |
+| 0:20 | Night Light y perfiles de color |
+| 0:30 | Perfiles de energía en la barra |
+| 0:48 | Temporizador, menú de capturas e indicador de volumen |
+| 1:12 | Un fondo nuevo recolorea todo el escritorio, incluidos los iconos de carpetas de Thunar |
+| 1:20 | Lanzador de aplicaciones |
+| 1:26 | Un fondo rojo activa la paleta **Crimson** |
+| 1:30 | Heroic Games Launcher, y después el lanzador y un menú de la bandeja en Crimson |
+
+Música: "AU79" de ilyhiryu. La música y los fondos del video pertenecen a sus autores y no forman
+parte de este proyecto ni de su licencia.
 
 ## Instalación
 

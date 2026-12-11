@@ -10,7 +10,30 @@ login screen. Your existing Hyprland setup, if you have one, keeps working besid
 > **Status:** 1.0.0, first public release. The shell and its configuration are the author's
 > daily desktop; the installer's decisions are tested on 24 simulated machines, and a complete
 > install on a clean machine has not been verified yet. [Testing](docs/TESTING.md) lists what is
-> verified and what is not. Screenshots will follow.
+> verified and what is not.
+
+## Showcase
+
+[![Holy Wood: the Night Light panel over Thunar, both coloured by the wallpaper](docs/media/holy-wood-showcase.jpg)](docs/media/holy-wood-showcase.mp4)
+
+A 1:50 tour recorded with the shell's own screen recorder (1920×1080, 60 fps, system audio).
+Click the image to open the video ([MP4, 33 MB](docs/media/holy-wood-showcase.mp4)).
+
+| Time | What you see |
+| --- | --- |
+| 0:00 | The built-in screen recorder starts; `SUPER+M` opens the music player |
+| 0:06 | Tray menus that open on hover |
+| 0:12 | Legcord and Thunar wearing the wallpaper's colours |
+| 0:20 | Night Light and colour profiles |
+| 0:30 | Power profiles in the bar |
+| 0:48 | Timer, screenshot menu and volume display |
+| 1:12 | A new wallpaper recolours the whole desktop, Thunar's folder icons included |
+| 1:20 | App launcher |
+| 1:26 | A red wallpaper switches to the **Crimson** palette |
+| 1:30 | Heroic Games Launcher, then the launcher and a tray menu in Crimson |
+
+Music: "AU79" by ilyhiryu. The music and wallpapers in the video belong to their authors and are
+not part of this project or its licence.
 
 ## Features
 

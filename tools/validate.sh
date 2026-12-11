@@ -89,8 +89,14 @@ done
 ((bad)) && fail perms "$bad entry point(s) not executable" || pass perms "entry points executable"
 links=$(for f in "${FILES[@]}"; do [[ -L "$f" ]] && echo "$f"; done | head -5)
 [[ -z "$links" ]] && pass symlinks "no symlinks in the tree" || fail symlinks "unexpected: $links"
-big=$(for f in "${FILES[@]}"; do [[ -f "$f" ]] && (($(stat -c %s "$f") > 3000000)) && echo "$f"; done)
-[[ -z "$big" ]] && pass size "no file over 3 MB" || warn size "large: $big"
+# docs/media holds the README's showcase video: allowed up to GitHub's 50 MB warning threshold.
+big=$(for f in "${FILES[@]}"; do
+  [[ -f "$f" ]] || continue
+  limit=3000000
+  [[ "$f" == docs/media/* ]] && limit=50000000
+  (($(stat -c %s "$f") > limit)) && echo "$f"
+done)
+[[ -z "$big" ]] && pass size "no file over 3 MB (docs/media: 50 MB)" || warn size "large: $big"
 
 # ---------------------------------------------------------------- privacy
 flag=0

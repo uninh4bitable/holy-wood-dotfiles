@@ -2,6 +2,12 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- Showcase video in the README (`docs/media/`), recorded with the shell's screen recorder.
+- CI: the clean-container install job can open user sessions after the installer adds the
+  gamemode group.
+
 ## 1.0.0 — 2026-12-11
 
 First public release.

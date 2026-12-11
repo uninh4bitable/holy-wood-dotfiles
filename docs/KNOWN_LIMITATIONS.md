@@ -18,8 +18,8 @@
   start. GTK apps other than Thunar also pick up a new palette at their next start.
 - **kitty, cava, fastfetch** keep the Crimson palette by design; kitty can follow the wallpaper
   (`docs/THEMING.md`).
-- **No wallpapers, cursor theme or screenshots ship** with 1.0.0 (licensing; screenshots will
-  follow).
+- **No wallpapers or cursor theme ship** (licensing). The showcase video in `docs/media/` shows
+  the author's wallpapers, which are not part of the project.
 - **Upstream names stay**: the shell keeps Mugen Shell's internal names (`mugen-shell.service`,
   `~/.config/mugen-shell`, `quickshell -c mugen-shell`, PAM `mugen-lock`). Holy Wood therefore
   replaces upstream's `mugen-shell` package instead of installing beside it.

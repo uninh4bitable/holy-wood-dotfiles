@@ -56,4 +56,10 @@ SDDM) and the drivers come from the Arch Linux repositories or the AUR under the
   `~/.local/share/mugen-shell/wallpapers/`; the shell builds its palette from them.
 - **Cursor theme**: none is shipped or chosen. Set one with `HolyWood.cursor()` in
   `~/.config/holy-wood/hypr/configs/user-overrides.lua`.
-- Screenshots in the README are of the desktop with a solid-colour background.
+
+## Showcase video
+
+`docs/media/holy-wood-showcase.mp4` and its poster `docs/media/holy-wood-showcase.jpg` are a
+recording of the author's desktop. The wallpapers and the music heard in it ("AU79" by ilyhiryu)
+belong to their respective authors, appear for demonstration only, and are **not** covered by this
+project's MIT licence.
