@@ -1,0 +1,117 @@
+# Maintainer: uninh4bitable <https://github.com/uninh4bitable>
+# Holy Wood is built from the surrounding checkout (./install.sh runs makepkg here), so a local
+# change needs no push. Upstream Mugen Shell's mugen-ai and mugen-audio packages are built by the
+# installer from the commit pinned in upstream.env.
+
+pkgname=holy-wood
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Holy Wood's Dotfiles: Mugen Shell - a Hyprland + Quickshell desktop session"
+arch=('x86_64')
+url='https://github.com/uninh4bitable/holy-wood-dotfiles'
+license=('MIT' 'OFL-1.1')
+# Mugen Shell's runtime (upstream PKGBUILD) plus what Holy Wood's additions call.
+depends=(
+  'hyprland>=0.56' 'quickshell' 'hypridle' 'hyprpolkitagent' 'mpvpaper' 'awww'
+  'matugen' 'playerctl' 'wl-clipboard' 'cliphist' 'libnotify' 'grim' 'slurp'
+  'cava' 'ffmpeg' 'imv' 'pavucontrol' 'libpulse' 'brightnessctl' 'jq' 'glib2'
+  'gsettings-desktop-schemas' 'gnome-themes-extra' 'adwaita-icon-theme' 'xdg-utils' 'socat' 'curl'
+  'networkmanager' 'bluez' 'bluez-utils' 'pipewire' 'pipewire-pulse' 'wireplumber'
+  'xdg-desktop-portal-gtk' 'xdg-desktop-portal-hyprland' 'dconf' 'polkit'
+  'python' 'python-gobject' 'gtk3' 'ttf-mplus-git' 'ttf-jetbrains-mono-nerd' 'noto-fonts-emoji'
+  'qt6-declarative' 'qt6-5compat' 'qt6-imageformats'
+  'mugen-audio' 'mugen-ai'
+  # Holy Wood: screen recorder, power profiles, recordings folder.
+  'gpu-screen-recorder' 'power-profiles-daemon' 'upower' 'xdg-user-dirs'
+  # mugen-display (Rust) links only these.
+  'glibc' 'gcc-libs'
+)
+makedepends=('cargo')
+optdepends=(
+  'kitty: the default terminal (SUPER+RETURN)'
+  'ttf-googlesanscode-nerd: font of the shipped kitty config'
+  'thunar: the default file manager (SUPER+N)'
+  'tumbler: thumbnails in Thunar'
+  'ffmpegthumbnailer: video thumbnails in Thunar'
+  'gvfs: trash and mounted drives in Thunar'
+  'zen-browser-bin: the default browser (SUPER+B / SUPER+Q)'
+  'legcord: Discord client in the SUPER+D scratchpad'
+  'fcitx5: input method, started by the session when installed'
+  'fcitx5-qt: typing through the input method in the launcher and Yura'
+  'qt6ct: Qt 6 apps follow the wallpaper palette (opt in, see docs)'
+  'qt5ct: Qt 5 apps follow the wallpaper palette (opt in, see docs)'
+  'gamemode: performance governor for games (gamemoderun)'
+  'starship: prompt of the shipped zsh setup'
+  'fastfetch: system info in the shipped zsh setup'
+)
+# Holy Wood replaces upstream's mugen-shell package: both own the shell's units and PAM file.
+conflicts=('mugen-shell')
+backup=('etc/pam.d/mugen-lock')
+options=('!lto')
+
+_root() { (cd "$startdir/../.." && pwd); }
+
+prepare() {
+  local root; root=$(_root)
+  rm -rf "$srcdir/holy-wood"
+  mkdir -p "$srcdir/holy-wood"
+  # Only the directories the package installs; nothing from a user's local/ or build output.
+  cp -a "$root"/{shell,system,defaults,native,docs,LICENSES,LICENSE,THIRD_PARTY_NOTICES.md,README.md,VERSION} "$srcdir/holy-wood/"
+  rm -rf "$srcdir/holy-wood/native/target"
+  [[ "$(< "$srcdir/holy-wood/VERSION")" == "$pkgver" ]] || { echo "VERSION and pkgver differ" >&2; return 1; }
+
+  cd "$srcdir/holy-wood/native"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$srcdir/holy-wood/native"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release --all-features
+}
+
+check() {
+  cd "$srcdir/holy-wood/native"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo test --frozen --release
+}
+
+package() {
+  local src="$srcdir/holy-wood" share="$pkgdir/usr/share/holy-wood" f
+
+  install -Dm755 "$src/native/target/release/mugen-display" "$pkgdir/usr/bin/mugen-display"
+  sed "s/@VERSION@/$pkgver/" "$src/system/bin/holy-wood" > "$srcdir/holy-wood.bin"
+  install -Dm755 "$srcdir/holy-wood.bin" "$pkgdir/usr/bin/holy-wood"
+  install -Dm755 "$src/system/bin/holy-wood-sync" "$pkgdir/usr/bin/holy-wood-sync"
+
+  install -Dm644 -t "$pkgdir/usr/lib/holy-wood" "$src/system/lib/hw.sh" "$src/system/lib/drivers.sh"
+  install -Dm755 -t "$pkgdir/usr/lib/holy-wood" "$src/system/lib/gen-local-lua" "$src/system/lib/hypridle-launch"
+
+  install -d "$share"
+  cp -r "$src/shell" "$share/shell"
+  for f in hypr matugen gtk zsh; do cp -r "$src/system/$f" "$share/$f"; done
+  cp -r "$src/defaults" "$share/defaults"
+  install -Dm644 "$src/VERSION" "$share/VERSION"
+  # Files the shell runs must stay executable; everything else read-only data.
+  find "$share" -type d -exec chmod 755 {} +
+  find "$share" -type f ! -perm -u+x -exec chmod 644 {} +
+  find "$share" -type f -perm -u+x -exec chmod 755 {} +
+
+  install -Dm644 "$src/system/wayland-sessions/holy-wood.desktop" "$pkgdir/usr/share/wayland-sessions/holy-wood.desktop"
+  for f in mugen-shell.service mugen-shell-session.target mugen-display.service; do
+    install -Dm644 "$src/system/systemd/user/$f" "$pkgdir/usr/lib/systemd/user/$f"
+  done
+  install -Dm644 "$src/system/systemd/user/hypridle.service.d/holy-wood.conf" \
+    "$pkgdir/usr/lib/systemd/user/hypridle.service.d/holy-wood.conf"
+  install -Dm644 "$src/system/pam/mugen-lock" "$pkgdir/etc/pam.d/mugen-lock"
+
+  install -Dm644 "$src/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$src/THIRD_PARTY_NOTICES.md" "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES.md"
+  install -Dm644 "$src/shell/assets/fonts/metropolis/SIL Open Font License.txt" \
+    "$pkgdir/usr/share/licenses/$pkgname/OFL-Metropolis.txt"
+  install -Dm644 "$src/LICENSES/mugen-shell-MIT.txt" "$pkgdir/usr/share/licenses/$pkgname/mugen-shell-MIT.txt"
+  install -Dm644 "$src/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

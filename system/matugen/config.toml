@@ -1,0 +1,47 @@
+# Holy Wood matugen configuration (template).
+# holy-wood-sync renders it at every login into ~/.config/holy-wood/matugen/config.toml,
+# replacing @SHARE@, @CONFIG@, @CACHE@ and @HYPR@ with this user's paths; the shell's wallpaper
+# scripts run matugen with that file ($MUGEN_MATUGEN_CONFIG). Your own templates go in
+# ~/.config/matugen/user.toml, which the same scripts run afterwards.
+# Derived from Mugen Shell's system/matugen/config.toml (MIT, (c) 2026 tmy7533018).
+[config]
+
+[templates.hyprland]
+input_path  = '@SHARE@/matugen/templates/hyprland-colors.lua'
+output_path = '@HYPR@/colors.lua'
+post_hook   = 'hyprctl reload'
+
+[templates.gtk3]
+input_path  = '@SHARE@/matugen/templates/gtk-colors.css'
+output_path = '@CONFIG@/gtk-3.0/colors.css'
+
+[templates.gtk4]
+input_path  = '@SHARE@/matugen/templates/gtk-colors.css'
+output_path = '@CONFIG@/gtk-4.0/colors.css'
+
+# kitty.conf ships the static crimson palette (docs/DESIGN_SYSTEM.md); uncommenting its
+# `globinclude colors.conf` line makes the terminal follow the wallpaper with this file.
+[templates.kitty]
+input_path  = '@SHARE@/matugen/templates/kitty-colors.conf'
+output_path = '@CONFIG@/kitty/colors.conf'
+post_hook   = "pidof kitty | xargs -r kill -USR1"
+
+[templates.cava]
+input_path  = '@SHARE@/matugen/templates/matugen-cava'
+output_path = '@CONFIG@/cava/themes/colors.conf'
+post_hook   = "pkill -USR1 cava || true"
+
+# Qt 6 / Qt 5 apps read these through qt6ct / qt5ct when the session opts in
+# (HolyWood.qtTheme() in user-overrides.lua); Qt reads a palette when an app starts.
+[templates.qt6ct]
+input_path  = '@SHARE@/matugen/templates/qtct-colors.conf'
+output_path = '@CONFIG@/qt6ct/colors/holy-wood.conf'
+
+[templates.qt5ct]
+input_path  = '@SHARE@/matugen/templates/qtct-colors.conf'
+output_path = '@CONFIG@/qt5ct/colors/holy-wood.conf'
+
+# Dark ramp always: the shell's light mode is clear glass with white text, which a light accent muddies.
+[templates.quickshell-json]
+input_path  = '@SHARE@/matugen/templates/quickshell-colors.json'
+output_path = '@CACHE@/mugen-shell/colors.json'

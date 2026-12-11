@@ -1,0 +1,24 @@
+[Unit]
+Description=Mugen Display Engine: Night Light and colour profiles (Holy Wood)
+After=graphical-session.target
+PartOf=graphical-session.target
+# The engine drives Hyprland's CTM protocol; outside a Wayland session there is nothing to drive.
+ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=60
+StartLimitBurst=6
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/mugen-display daemon
+# On a crash the compositor drops our CTM to identity, so a restart only re-applies it.
+Restart=on-failure
+RestartSec=2
+# Session-local and unprivileged: it needs nothing beyond the Wayland and Hyprland sockets.
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=graphical-session.target

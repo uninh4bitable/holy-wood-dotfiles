@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Holy Wood
+Comment=Hyprland desktop with Holy Wood's Mugen Shell
+Exec=/usr/bin/holy-wood
+TryExec=/usr/bin/holy-wood
+Type=Application
+DesktopNames=Hyprland
+Keywords=hyprland;wayland;quickshell;mugen;

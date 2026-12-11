@@ -1,0 +1,21 @@
+-- Holy Wood: personal Hyprland settings.
+-- Loaded last by /usr/share/holy-wood/hypr/hyprland.lua (after configs/local.lua), so anything
+-- here wins over the shipped defaults. Updates never touch this file. Reload: SUPER+SHIFT+R.
+-- A mistake here is reported with a notification and skipped; the session still starts.
+--
+-- Examples (remove the leading "--" to use one):
+--
+-- Cursor theme, only applied when installed:
+-- HolyWood.cursor("Adwaita", 24)
+--
+-- Qt 5/6 apps follow the wallpaper palette (install qt5ct and qt6ct; log in again after enabling):
+-- HolyWood.qtTheme()
+--
+-- Keep Legcord from starting with the session:
+-- HOLY_WOOD_AUTOSTART.legcord = false
+--
+-- Solid windows instead of glass:
+-- hl.config({ decoration = { active_opacity = 1.0, inactive_opacity = 1.0 } })
+--
+-- Extra rule:
+-- hl.window_rule({ name = "my-float", match = { class = "^(org.gnome.Calculator)$" }, float = true })

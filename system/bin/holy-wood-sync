@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Prepares this user's Holy Wood layer. The `holy-wood` session runs it before Hyprland starts;
+# it is safe to run by hand (`holy-wood-sync --dry-run` shows what it would do).
+#
+# It never overwrites a file the user owns: everything below is created only when missing,
+# except ~/.config/holy-wood/matugen/config.toml, which is generated from the package each time.
+# Derived from Mugen Shell's system/bin/mugen-shell-sync (MIT, (c) 2026 tmy7533018).
+set -euo pipefail
+
+SHARE="${HOLY_WOOD_SHARE:-/usr/share/holy-wood}"
+here=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+# /usr/lib/holy-wood in the package, system/lib next to system/bin in a checkout.
+LIBDIR="${HOLY_WOOD_LIBDIR:-/usr/lib/holy-wood}"
+[[ -z "${HOLY_WOOD_LIBDIR:-}" && -x "$here/../lib/gen-local-lua" ]] && LIBDIR="$here/../lib"
+xdg() { [[ "${1:-}" == /* ]] && printf '%s' "$1" || printf '%s' "$2"; }
+CONFIG=$(xdg "${XDG_CONFIG_HOME:-}" "$HOME/.config")
+CACHE=$(xdg "${XDG_CACHE_HOME:-}" "$HOME/.cache")
+STATE=$(xdg "${XDG_STATE_HOME:-}" "$HOME/.local/state")
+USERDIR="$CONFIG/holy-wood"
+HYPR="$USERDIR/hypr"
+
+RUN=()
+case "${1:-}" in
+  --dry-run) RUN=(echo "[dry-run]") ;;
+  -h | --help) sed -n '2,7p' "$0"; exit 0 ;;
+  "") ;;
+  *) echo "holy-wood-sync: unknown argument $1" >&2; exit 2 ;;
+esac
+
+say() { echo "holy-wood-sync: $*" >&2; }
+[[ -d "$SHARE" ]] || { say "$SHARE is missing (is the holy-wood package installed?)"; exit 1; }
+
+# Copy src to dst only when dst does not exist (a dangling link counts as existing: leave it).
+seed() {
+  local src=$1 dst=$2 mode=${3:-644}
+  [[ -e "$dst" || -L "$dst" ]] && return 0
+  [[ -f "$src" ]] || return 0
+  "${RUN[@]}" mkdir -p "$(dirname -- "$dst")"
+  "${RUN[@]}" install -m "$mode" "$src" "$dst"
+}
+# Write stdin to dst atomically (same directory, then rename).
+write_atomic() {
+  local dst=$1 tmp
+  if ((${#RUN[@]})); then echo "[dry-run] write $dst"; cat > /dev/null; return 0; fi
+  mkdir -p "$(dirname -- "$dst")"
+  tmp=$(mktemp "$dst.XXXXXX")
+  cat > "$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$dst"
+}
+sed_escape() { printf '%s' "$1" | sed 's/[\/&|]/\\&/g'; }
+
+"${RUN[@]}" mkdir -p "$HYPR/configs" "$USERDIR/matugen" "$CONFIG/mugen-shell" "$CACHE/mugen-shell/wallp" "$STATE/holy-wood"
+
+# --- Hyprland user layer (loaded by /usr/share/holy-wood/hypr/hyprland.lua)
+seed "$SHARE/hypr/user/user-overrides.lua" "$HYPR/configs/user-overrides.lua"
+seed "$SHARE/hypr/user/keybind-overrides.lua" "$HYPR/configs/keybind-overrides.lua"
+if [[ ! -e "$HYPR/configs/local.lua" && -x "$LIBDIR/gen-local-lua" ]]; then
+  if local_lua=$("$LIBDIR/gen-local-lua" 2> /dev/null); then
+    write_atomic "$HYPR/configs/local.lua" <<< "$local_lua"
+  else
+    say "could not generate configs/local.lua; Hyprland uses its defaults"
+  fi
+fi
+# Settings -> Screen Lock Timer edits this copy. hypridle expands $HOME but not $XDG_CONFIG_HOME.
+if [[ ! -e "$HYPR/hypridle.conf" && -f "$SHARE/hypr/hypridle.conf" ]]; then
+  sed "s|\$HOME/\.config/|$(sed_escape "$CONFIG")/|g" "$SHARE/hypr/hypridle.conf" | write_atomic "$HYPR/hypridle.conf"
+fi
+
+# --- matugen: regenerated from the package, so an update reaches every user at next login.
+if [[ -f "$SHARE/matugen/config.toml" ]]; then
+  sed -e "s|@SHARE@|$(sed_escape "$SHARE")|g" -e "s|@CONFIG@|$(sed_escape "$CONFIG")|g" \
+    -e "s|@CACHE@|$(sed_escape "$CACHE")|g" -e "s|@HYPR@|$(sed_escape "$HYPR")|g" \
+    "$SHARE/matugen/config.toml" | write_atomic "$USERDIR/matugen/config.toml"
+fi
+
+# --- The shell. `quickshell -c mugen-shell` and the shell's scripts resolve it through this link.
+link="$CONFIG/quickshell/mugen-shell"
+if [[ -L "$link" ]]; then
+  target=$(readlink -- "$link")
+  # Ours or upstream Mugen Shell's packaged tree (replaced by holy-wood), or dangling: repoint it.
+  if [[ ! -e "$link" || "$target" == /usr/share/mugen-shell/qml || "$target" == "$SHARE/shell" ]]; then
+    [[ "$target" == "$SHARE/shell" && -e "$link" ]] || "${RUN[@]}" ln -sfn "$SHARE/shell" "$link"
+  else
+    say "$link points to $target (a checkout?): using it instead of $SHARE/shell"
+  fi
+elif [[ -e "$link" ]]; then
+  say "$link is a directory: using it instead of $SHARE/shell"
+else
+  "${RUN[@]}" mkdir -p "$CONFIG/quickshell"
+  "${RUN[@]}" ln -s "$SHARE/shell" "$link"
+fi
+
+# --- Application defaults, seeded only when missing (the installer manages them otherwise).
+D="$SHARE/defaults"
+seed "$D/mugen-shell/settings.json" "$CONFIG/mugen-shell/settings.json" 600
+seed "$D/mugen-shell/display.json" "$CONFIG/mugen-shell/display.json" 600
+seed "$D/kitty/kitty.conf" "$CONFIG/kitty/kitty.conf"
+seed "$D/fastfetch/config.jsonc" "$CONFIG/fastfetch/config.jsonc"
+seed "$D/starship.toml" "$CONFIG/starship.toml"
+seed "$D/cava/config" "$CONFIG/cava/config"
+seed "$D/cava/config_base" "$CONFIG/cava/config_base"
+if [[ -d "$D/cava/shaders" ]]; then
+  for f in "$D"/cava/shaders/*; do seed "$f" "$CONFIG/cava/shaders/${f##*/}"; done
+fi
+for v in 3.0 4.0; do
+  # matugen writes colors.css; gtk.css imports it. The empty palette avoids a failed import.
+  seed "$SHARE/gtk/gtk.css" "$CONFIG/gtk-$v/gtk.css"
+  seed "$SHARE/gtk/colors.css" "$CONFIG/gtk-$v/colors.css"
+done
+# Qt palette, only once the user opted in (HolyWood.qtTheme() in user-overrides.lua): qt6ct/qt5ct
+# store absolute paths, so their config is written per user, and only when missing.
+qt_opt_in=0
+grep -qE '^[[:space:]]*HolyWood\.qtTheme\(' "$HYPR/configs/user-overrides.lua" 2> /dev/null && qt_opt_in=1
+for qt in qt6ct qt5ct; do
+  ((qt_opt_in)) || break
+  if [[ ! -e "$CONFIG/$qt/$qt.conf" ]]; then
+    printf '[Appearance]\ncolor_scheme_path=%s\ncustom_palette=true\nstandard_dialogs=xdgdesktopportal\nstyle=Fusion\n' \
+      "$CONFIG/$qt/colors/holy-wood.conf" | write_atomic "$CONFIG/$qt/$qt.conf"
+  fi
+  seed "$SHARE/matugen/defaults/qtct-colors.conf" "$CONFIG/$qt/colors/holy-wood.conf"
+done
+
+# --- Folder handler: kitty's desktop entry also claims folders, so with nothing chosen
+# `xdg-open <dir>` opened a terminal. Only set when no list names one.
+IFS=: read -ra config_dirs <<< "${XDG_CONFIG_DIRS:-/etc/xdg}"
+IFS=: read -ra data_dirs <<< "${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+lists_default_for() {
+  awk -v key="$1=" '
+    { line = $0; gsub(/[ \t\r]/, "", line) }
+    index(line, "[") == 1 { in_defaults = index(line, "[DefaultApplications]") == 1; next }
+    in_defaults && index(line, key) == 1 && length(line) > length(key) { found = 1; exit }
+    END { exit !found }
+  ' "$2"
+}
+folder_handler_chosen() {
+  local desktops dirs=("$CONFIG" "${config_dirs[@]}") dir name list
+  IFS=: read -ra desktops <<< "${XDG_CURRENT_DESKTOP:-}"
+  for dir in "${data_dirs[@]}"; do dirs+=("$dir/applications"); done
+  for dir in "${dirs[@]}"; do
+    for name in "${desktops[@],,}" ""; do
+      list="$dir/${name:+$name-}mimeapps.list"
+      [[ -f "$list" ]] && lists_default_for inode/directory "$list" && return 0
+    done
+    list="$dir/defaults.list"
+    [[ -f "$list" ]] && lists_default_for inode/directory "$list" && return 0
+  done
+  return 1
+}
+thunar_installed() {
+  local dir
+  for dir in "${data_dirs[@]}"; do [[ -f "$dir/applications/thunar.desktop" ]] && return 0; done
+  return 1
+}
+if command -v xdg-mime > /dev/null && thunar_installed && ! folder_handler_chosen; then
+  if [[ -L "$CONFIG/mimeapps.list" && ! -e "$CONFIG/mimeapps.list" ]]; then
+    say "$CONFIG/mimeapps.list is a broken link, leaving the folder handler alone"
+  elif ((${#RUN[@]})); then
+    echo "[dry-run] xdg-mime default thunar.desktop inode/directory"
+  elif xdg-mime default thunar.desktop inode/directory < /dev/null && folder_handler_chosen; then
+    say "made Thunar the folder handler, nothing had claimed it"
+  else
+    say "could not make Thunar the folder handler"
+  fi
+fi
+exit 0

@@ -1,0 +1,297 @@
+{
+  "autoCloseTimer": {
+    "interval": 5000
+  },
+  "barBackground": {
+    "enabled": true,
+    "palette": "harmony",
+    "spread": 0.02
+  },
+  "glass": {
+    "opacityDark": 0.25,
+    "opacityLight": 0.65
+  },
+  "blur": {
+    "enabled": true,
+    "size": 6,
+    "passes": 4,
+    "noise": 0,
+    "contrast": 2,
+    "brightness": 1,
+    "vibrancy": 0,
+    "xray": false,
+    "ignoreOpacity": true
+  },
+  "batteryIndicator": {
+    "enabled": false
+  },
+  "animations": {
+    "speed": "normal",
+    "durationMultiplier": 1,
+    "reduceMotion": false
+  },
+  "notification": {
+    "sound": "None",
+    "enabled": true,
+    "suppressOnFullscreen": false,
+    "popupTimeout": 5000
+  },
+  "launcher": {
+    "terminal": "kitty",
+    "typeToSearch": true
+  },
+  "timer": {
+    "sound": "None"
+  },
+  "lockTimer": {
+    "minutes": 10
+  },
+  "idle": {
+    "suspendMinutes": 30,
+    "dpmsMinutes": 0
+  },
+  "lockScreen": {
+    "showEvents": true,
+    "showLocation": true
+  },
+  "date": {
+    "format": "ddd M/d"
+  },
+  "clock": {
+    "show24Hour": true,
+    "showSeconds": true
+  },
+  "weather": {
+    "enabled": true,
+    "location": "",
+    "unit": "fahrenheit"
+  },
+  "calendar": {
+    "weekStart": 1
+  },
+  "bar": {
+    "height": 57,
+    "radius": 13,
+    "marginH": 10,
+    "marginV": 6,
+    "surface": {
+      "custom": true,
+      "hue": 1,
+      "saturation": 0,
+      "lightness": 0,
+      "opacity": 0.495,
+      "border": true
+    },
+    "autoHide": false
+  },
+  "workspaces": {
+    "count": 7
+  },
+  "display": {
+    "monitor": ""
+  },
+  "ai": {
+    "barModel": "",
+    "barThinking": false
+  },
+  "yura": {
+    "panelSide": "left",
+    "panelWidth": 700,
+    "panelHeight": 640,
+    "sidebarCollapsed": false,
+    "idleBreath": true,
+    "autoCollapseMin": 0,
+    "typingSpeed": "instant",
+    "enabled": true
+  },
+  "volume": {
+    "step": 2,
+    "max": 100
+  },
+  "battery": {
+    "showPercent": false
+  },
+  "wallpaper": {
+    "pauseWhen": "fullscreen",
+    "pauseApps": [],
+    "speed": 1,
+    "sound": true,
+    "volume": 50,
+    "fit": "fit",
+    "brightness": 0,
+    "saturation": 0,
+    "transition": "wipe",
+    "transitionSeconds": 1.3,
+    "slideshow": false,
+    "slideshowMinutes": 15,
+    "slideshowOrder": "shuffle"
+  },
+  "barLayout": {
+    "items": [
+      {
+        "id": "launcher",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "separator",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "clock",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "timer",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "separator",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "weather",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "separator",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "wallpaper",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "screenshot",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "recorder",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "separator",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "volume",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "music",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "separator",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "yura",
+        "side": "left",
+        "visible": true
+      },
+      {
+        "id": "tray",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "separator",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "notifications",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "separator",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "ime",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "idle",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "brightness",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "separator",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "game-mode",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "night-light",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "battery",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "separator",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "airplane",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "wifi",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "bluetooth",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "separator",
+        "side": "right",
+        "visible": true
+      },
+      {
+        "id": "power",
+        "side": "right",
+        "visible": true
+      }
+    ]
+  },
+  "screenRecorder": {
+    "systemAudio": false,
+    "microphone": false
+  }
+}

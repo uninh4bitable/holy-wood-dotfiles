@@ -1,0 +1,18 @@
+# Native Mugen Shell components. New native backends, clients and daemons are Rust.
+[workspace]
+resolver = "3"
+members = ["mugen-display"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+rust-version = "1.85"
+
+# One small, long-lived process per component: size and wakeups matter more than build time.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false

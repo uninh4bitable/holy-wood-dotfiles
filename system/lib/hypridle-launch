@@ -1,0 +1,7 @@
+#!/bin/sh
+# Started by hypridle.service (drop-in holy-wood.conf). HOLY_WOOD_SESSION and MUGEN_HYPR_DIR are
+# imported into the user manager by the holy-wood launcher and removed when the session ends.
+if [ "${HOLY_WOOD_SESSION:-}" = 1 ] && [ -n "${MUGEN_HYPR_DIR:-}" ] && [ -f "$MUGEN_HYPR_DIR/hypridle.conf" ]; then
+    exec /usr/bin/hypridle -c "$MUGEN_HYPR_DIR/hypridle.conf"
+fi
+exec /usr/bin/hypridle

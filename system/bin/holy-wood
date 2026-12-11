@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Holy Wood session launcher. Display managers run it from
+# /usr/share/wayland-sessions/holy-wood.desktop; on a text console (TTY) type `holy-wood`.
+#
+#   holy-wood            start the session
+#   holy-wood --check    report whether the session can start, start nothing
+#   holy-wood --version | --help
+#
+# It prepares the user layer (holy-wood-sync), exports the session environment, enables the
+# shell's user units once, then runs Hyprland through start-hyprland (its crash watchdog) with
+# Holy Wood's own config, so ~/.config/hypr and any other session stay untouched.
+# Derived from Mugen Shell's system/bin/mugen-shell-session (MIT, (c) 2026 tmy7533018).
+set -euo pipefail
+
+VERSION="@VERSION@"
+SHARE="${HOLY_WOOD_SHARE:-/usr/share/holy-wood}"
+# The sibling script: /usr/bin in the package, system/bin in a checkout.
+SYNC="$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")/holy-wood-sync"
+CONFIG_FILE="$SHARE/hypr/hyprland.lua"
+xdg() { [[ "${1:-}" == /* ]] && printf '%s' "$1" || printf '%s' "$2"; }
+CONFIG=$(xdg "${XDG_CONFIG_HOME:-}" "$HOME/.config")
+STATE=$(xdg "${XDG_STATE_HOME:-}" "$HOME/.local/state")
+LOG="$STATE/holy-wood/session.log"
+
+log() {
+  printf 'holy-wood: %s\n' "$*" >&2
+  { mkdir -p "${LOG%/*}" && printf '%s %s\n' "$(date -Is)" "$*" >> "$LOG"; } 2> /dev/null || true
+}
+die() { log "error: $*"; exit 1; }
+
+CHECK=0
+case "${1:-}" in
+  "") ;;
+  --check) CHECK=1 ;;
+  -V | --version) echo "holy-wood $VERSION"; exit 0 ;;
+  -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) echo "holy-wood: unknown argument '$1' (see holy-wood --help)" >&2; exit 2 ;;
+esac
+
+problems=()
+((EUID != 0)) || problems+=("do not start the session as root")
+# A second compositor inside this one, or a second Holy Wood on another TTY, would fight over
+# the shell's sockets and units.
+if [[ "${HOLY_WOOD_ALLOW_NESTED:-0}" != 1 ]]; then
+  [[ -z "${WAYLAND_DISPLAY:-}${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] || problems+=("already inside a Wayland session (WAYLAND_DISPLAY/HYPRLAND_INSTANCE_SIGNATURE set); log out first or switch to a free TTY")
+  [[ -z "${DISPLAY:-}" ]] || problems+=("already inside an X11 session (DISPLAY set); switch to a free TTY")
+fi
+[[ -n "${XDG_RUNTIME_DIR:-}" && -d "${XDG_RUNTIME_DIR:-/nonexistent}" ]] || problems+=("XDG_RUNTIME_DIR is not set: log in through a display manager or a TTY login (systemd-logind)")
+command -v start-hyprland > /dev/null || problems+=("start-hyprland not found: install hyprland (>= 0.53)")
+command -v quickshell > /dev/null || problems+=("quickshell not found: install quickshell")
+[[ -f "$CONFIG_FILE" ]] || problems+=("$CONFIG_FILE missing: install the holy-wood package")
+[[ -x "$SYNC" ]] || problems+=("$SYNC not found: install the holy-wood package")
+systemctl --user show-environment > /dev/null 2>&1 || problems+=("the systemd user manager is not reachable (systemctl --user)")
+
+if ((CHECK)); then
+  echo "holy-wood $VERSION"
+  echo "  config:   $CONFIG_FILE"
+  echo "  user:     $CONFIG/holy-wood/hypr"
+  echo "  shell:    $(readlink -f -- "$CONFIG/quickshell/mugen-shell" 2> /dev/null || echo 'not linked yet (created at first start)')"
+  if ((${#problems[@]})); then
+    printf '  problem:  %s\n' "${problems[@]}"
+    exit 1
+  fi
+  echo "  ready: start with 'holy-wood' from a TTY or pick 'Holy Wood' in your display manager"
+  exit 0
+fi
+((${#problems[@]} == 0)) || { for p in "${problems[@]}"; do log "error: $p"; done; exit 1; }
+
+# One Holy Wood per user. The lock fd is closed for Hyprland (9>&- below), so the lock lives
+# exactly as long as this script waits for the compositor.
+exec 9> "$XDG_RUNTIME_DIR/holy-wood.lock"
+flock -n 9 || die "Holy Wood is already running for this user"
+
+log "starting (version $VERSION)"
+"$SYNC" || log "warning: holy-wood-sync failed, starting anyway"
+
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}"
+export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-Hyprland}"
+export XDG_SESSION_TYPE=wayland
+export DESKTOP_SESSION="${DESKTOP_SESSION:-holy-wood}"
+export HOLY_WOOD_SESSION=1
+export MUGEN_HYPR_DIR="$CONFIG/holy-wood/hypr"
+export MUGEN_MATUGEN_CONFIG="$CONFIG/holy-wood/matugen/config.toml"
+[[ "$SHARE" == /usr/share/holy-wood ]] || export HOLY_WOOD_SHARE="$SHARE"
+# XWayland clients still reach fcitx over XIM; native ones use the Wayland text-input frontend.
+command -v fcitx5 > /dev/null && export XMODIFIERS="${XMODIFIERS:-@im=fcitx}"
+
+# The user manager never reads the login profile, and default.target already started mugen-ai
+# without these; a changed base directory means it has to restart to see the right files.
+manager_base_dirs() {
+  local env pair
+  env=$(systemctl --user show-environment 2> /dev/null || true)
+  for pair in XDG_CONFIG_HOME:.config XDG_CACHE_HOME:.cache XDG_STATE_HOME:.local/state XDG_DATA_HOME:.local/share; do
+    grep -m1 "^${pair%%:*}=" <<< "$env" || echo "${pair%%:*}=$HOME/${pair#*:}"
+  done
+}
+base_dirs_before=$(manager_base_dirs)
+session_vars=(HOLY_WOOD_SESSION MUGEN_HYPR_DIR MUGEN_MATUGEN_CONFIG)
+[[ -n "${HOLY_WOOD_SHARE:-}" ]] && session_vars+=(HOLY_WOOD_SHARE)
+systemctl --user import-environment XDG_CONFIG_HOME XDG_CACHE_HOME XDG_STATE_HOME XDG_DATA_HOME "${session_vars[@]}" 2> /dev/null \
+  || log "warning: could not import the session environment into systemd --user"
+if [[ "$(manager_base_dirs)" != "$base_dirs_before" ]]; then
+  systemctl --user try-restart mugen-ai.service 2> /dev/null || true
+fi
+
+# Enabled once per unit (stamped), so a deliberate `systemctl --user disable` survives logins.
+stamps="$STATE/mugen-shell/enabled"
+mkdir -p "$stamps"
+enable_once() {
+  local unit=$1 now=${2:-}
+  [[ -e "$stamps/$unit" ]] && return 0
+  [[ -f "/usr/lib/systemd/user/$unit" || -f "$CONFIG/systemd/user/$unit" ]] || return 0
+  # A failed enable leaves no stamp so the next login retries; a failed start still counts.
+  if systemctl --user enable "$unit" > /dev/null 2>&1; then
+    touch "$stamps/$unit"
+    [[ "$now" == --now ]] && { systemctl --user start "$unit" > /dev/null 2>&1 || true; }
+  fi
+  return 0
+}
+# The session units wait for Hyprland to raise graphical-session.target.
+enable_once mugen-shell.service
+enable_once mugen-display.service
+# default.target is already up, so nothing else would start these on the first login.
+enable_once mugen-ai.service --now
+enable_once mugen-event-notifier.timer --now
+
+cleanup() {
+  # A crashed compositor never runs its shutdown hook; a target left up would relaunch the bar
+  # against whichever compositor starts next.
+  systemctl --user stop graphical-session.target 2> /dev/null || true
+  systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE "${session_vars[@]}" 2> /dev/null || true
+}
+trap cleanup EXIT
+
+status=0
+start-hyprland -- --config "$CONFIG_FILE" 9>&- || status=$?
+log "session ended (status $status)"
+exit "$status"

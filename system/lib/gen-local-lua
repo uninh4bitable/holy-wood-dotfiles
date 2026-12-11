@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Prints a machine-specific Hyprland snippet (configs/local.lua of the Holy Wood user layer) built
+# from detected hardware. Read-only; the caller writes it once (installer or holy-wood-sync) and
+# never overwrites it afterwards.
+#
+#   gen-local-lua [--kb-layout L] [--kb-variant V] [--kb-model M] [--kb-options O]
+#
+# Without --kb-* options the keyboard comes from `localectl` (X11 layout), when set.
+set -euo pipefail
+here=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+# shellcheck source=system/lib/hw.sh
+source "$here/hw.sh"
+
+kb_layout='' kb_variant='' kb_model='' kb_options=''
+while (($#)); do
+  case "$1" in
+    --kb-layout) kb_layout=${2:?}; shift ;;
+    --kb-variant) kb_variant=${2-}; shift ;;
+    --kb-model) kb_model=${2-}; shift ;;
+    --kb-options) kb_options=${2-}; shift ;;
+    -h | --help) sed -n '2,8p' "$0"; exit 0 ;;
+    *) echo "gen-local-lua: unknown argument $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [[ -z "$kb_layout" ]] && [[ -z "$HW_ROOT" ]] && command -v localectl > /dev/null; then
+  status=$(localectl status 2> /dev/null || true)
+  kb_layout=$(sed -n 's/^ *X11 Layout: //p' <<< "$status")
+  kb_variant=$(sed -n 's/^ *X11 Variant: //p' <<< "$status")
+  kb_model=$(sed -n 's/^ *X11 Model: //p' <<< "$status")
+  kb_options=$(sed -n 's/^ *X11 Options: //p' <<< "$status")
+fi
+# Lua string literal: only plain layout names are accepted.
+lua_str() { [[ "$1" =~ ^[A-Za-z0-9_,:+.()-]*$ ]] || { echo "gen-local-lua: refusing keyboard value '$1'" >&2; exit 2; }; printf '"%s"' "$1"; }
+
+report=$(hw_report)
+topo=$(hw_get "$report" gpu_topology)
+
+cat << EOF
+-- Holy Wood: settings for this machine, generated from detected hardware.
+-- Detected: gpu_topology=$topo form_factor=$(hw_get "$report" form_factor)
+-- Edit freely: nothing overwrites this file once it exists. Delete it to regenerate at next login.
+EOF
+
+if [[ -n "$kb_layout" ]]; then
+  printf '\n-- Keyboard\nhl.config({ input = {\n'
+  printf '    kb_layout  = %s,\n' "$(lua_str "$kb_layout")"
+  printf '    kb_variant = %s,\n' "$(lua_str "$kb_variant")"
+  printf '    kb_model   = %s,\n' "$(lua_str "$kb_model")"
+  printf '    kb_options = %s,\n' "$(lua_str "$kb_options")"
+  printf '} })\n'
+fi
+
+nvidia_env() { # $1 = prefix ("" active, "-- " commented)
+  local p=$1
+  if hw_pkg_installed libva-nvidia-driver; then printf '%shl.env("LIBVA_DRIVER_NAME", "nvidia")\n' "$p"; fi
+  printf '%shl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")\n' "$p"
+  printf '%shl.env("GBM_BACKEND", "nvidia-drm")\n' "$p"
+  printf '%shl.env("NVD_BACKEND", "direct")\n' "$p"
+}
+case "$topo" in
+  nvidia)
+    family=$(sed -n 's/^gpu[0-9]*=nvidia .* family=\([^ ]*\).*/\1/p' <<< "$report" | head -n1)
+    if [[ "$family" == turing+ || "$family" == maxwell-pascal || "$family" == pascal-volta ]]; then
+      printf '\n-- NVIDIA is the only GPU: render and decode on it.\n'
+      nvidia_env ''
+    fi ;;
+  hybrid-*-nvidia)
+    printf '\n-- Hybrid graphics: the integrated GPU drives the session, which saves power. Run one app on\n'
+    printf -- '-- NVIDIA with `prime-run <app>`. Uncomment to put the whole session on NVIDIA (higher power\n'
+    printf -- '-- draw; needs a monitor wired to it or a panel the NVIDIA GPU can drive).\n'
+    nvidia_env '-- ' ;;
+esac
+
+mon=$(hw_monitors_json)
+printf '\n-- Monitors\n'
+if [[ -n "$mon" ]] && command -v jq > /dev/null && jq -e 'length > 0' <<< "$mon" > /dev/null 2>&1; then
+  # Highest refresh rate offered at each monitor's current resolution; position and scale as now.
+  jq -r '.[] | select(.disabled != true) |
+    . as $m
+    | ([.availableModes[]? | select(startswith("\($m.width)x\($m.height)@"))
+        | {s: ., r: (capture("@(?<r>[0-9.]+)Hz").r | tonumber)}] | max_by(.r) | .s // null) as $best
+    | "hl.monitor({\n    output = \"\(.name)\",\n    mode = \"\(if $best then ($best | sub("Hz$"; "")) else "preferred" end)\",\n    position = \"\(.x)x\(.y)\",\n    scale = \(.scale),\n})"' <<< "$mon"
+else
+  cat << 'EOF'
+-- Every output uses its preferred mode (hyprland.lua). To pin one, list them with
+-- `hyprctl monitors all` and add for example:
+-- hl.monitor({ output = "DP-1", mode = "2560x1440@144", position = "0x0", scale = 1 })
+EOF
+fi
